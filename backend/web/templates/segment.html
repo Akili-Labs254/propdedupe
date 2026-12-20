@@ -75,13 +75,15 @@
 {{ pagination(page, total_pages, base_path,
               ("&sort=" ~ sort) if sort != "newest" else "") }}
 
+{% if show_facts %}{% include "_segment_facts.html" %}{% endif %}
+
 {% if neighbours %}
 <section class="nearby">
   <h2>Nearby suburbs</h2>
   <nav>
     {% for n in neighbours %}
     <a href="/{{ cfg.prefix }}/{{ n.suburb | suburb_slug }}">{{ display_name(n.suburb) }}
-      ({{ n.property_count }})</a>
+      ({{ n.property_count }}{% if n.median_price %}, median {{ n.median_price | ksh_short }}{% endif %})</a>
     {% endfor %}
   </nav>
 </section>

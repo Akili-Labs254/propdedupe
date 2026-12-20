@@ -26,6 +26,7 @@ templates.env.globals["BASE_URL"] = \
     os.getenv("SITE_BASE_URL", "http://localhost:8000").rstrip("/")
 
 PER_PAGE = 24
+POPULAR_PER_CATEGORY = 16   # homepage "popular searches" links per category
 SOURCE_NAMES = {1: "BuyRentKenya", 2: "Property24"}
 
 
@@ -37,6 +38,22 @@ def format_price(value) -> str:
 
 
 templates.env.filters["price"] = format_price
+
+
+def format_ksh_short(value) -> str:
+    """45000 -> 'KSh 45K'; 1250000 -> 'KSh 1.25M'; 22000000 -> 'KSh 22M'.
+    For tight spots (link lists) where 'KSh 22,000,000' is too long."""
+    if value is None:
+        return ""
+    v = float(value)
+    if v >= 1_000_000:
+        return f"KSh {v / 1_000_000:.2f}".rstrip("0").rstrip(".") + "M"
+    if v >= 1_000:
+        return f"KSh {v / 1_000:.1f}".rstrip("0").rstrip(".") + "K"
+    return f"KSh {int(v)}"
+
+
+templates.env.filters["ksh_short"] = format_ksh_short
 
 
 def format_price_range(p) -> str:
@@ -339,29 +356,34 @@ def home(
     except Exception:
         pass
 
-    # Crawlable path into the segment pages. Defensive: the view only
-    # exists after seo_support.sql has run, never 500 the homepage.
-    try:
-        top_suburbs = (db.table("suburb_stats")
-                       .select("suburb, property_count")
-                       .eq("category", category)
-                       .eq("is_suburb_total", True)
-                       .gte("property_count", 5)
-                       .order("property_count", desc=True)
-                       .limit(12)
-                       .execute()).data
-    except Exception:
-        top_suburbs = []
+    # Crawlable path into the segment pages, for BOTH categories whatever
+    # the homepage is showing. The homepage is the strongest page on the
+    # domain, and until Dec 2026 the default (sale) view linked only sale
+    # suburbs, with anchors like "Kilimani (123)". The rent pages carry the
+    # searches that matter ("apartments for rent in langata": 239
+    # impressions a month at position 72), so link them with the words
+    # people search. Defensive: never 500 the homepage over decoration.
+    popular = {}
+    for cat in ("rent", "sale"):
+        try:
+            popular[cat] = (db.table("suburb_stats")
+                            .select("suburb, property_count")
+                            .eq("category", cat)
+                            .eq("is_suburb_total", True)
+                            .gte("property_count", 5)
+                            .order("property_count", desc=True)
+                            .limit(POPULAR_PER_CATEGORY)
+                            .execute()).data
+        except Exception:
+            popular[cat] = []
 
     return templates.TemplateResponse(request, "home.html", {
         "properties": result.data,
         "total": total,
         "page": page,
         "total_pages": total_pages,
-        "top_suburbs": top_suburbs,
+        "popular": popular,
         "trust": trust,
-        "suburb_prefix": "apartments-for-rent" if category == "rent"
-                         else "houses-for-sale",
         # Search-result views must not be indexed. Google found
         # "/?page=8&category=sale&location=" and spent crawl budget on it.
         # On a site with 810 sitemap URLs and 5 total clicks, attention

@@ -1,0 +1,81 @@
+{# "What it costs" block on segment pages. The listings grid is what the
+   portals already show, on stronger domains; this is what only we have:
+   prices by bedroom computed across every portal, and how many of the
+   adverts were the same home twice. Real numbers, different on every
+   page. Rendered only on the default view (page 1, newest). #}
+{% set rent = category == "rent" %}
+{% set noun = cfg.plural | lower %}
+{% set beds_label = (bedrooms ~ " bedroom") if bedrooms else "" %}
+<section class="facts">
+  {% if rent %}
+  <h2>How much is {{ ("a " ~ beds_label) if bedrooms else "rent" }} in {{ suburb_name }}?</h2>
+  {% else %}
+  <h2>{{ (beds_label ~ " home") | capitalize if bedrooms else "Home" }} prices in {{ suburb_name }}</h2>
+  {% endif %}
+
+  <p>
+  {% if stats.median_price %}
+    The median {{ "rent" if rent else "asking price" }} for
+    {{ (beds_label ~ " ") if bedrooms }}{{ noun }} in {{ suburb_name }} is
+    <strong>{{ stats.median_price | price }}{{ " a month" if rent }}</strong>
+    {%- if stats.low_price and stats.high_price and stats.low_price != stats.high_price %},
+    and most are between {{ stats.low_price | price }} and {{ stats.high_price | price }}
+    {%- endif %}.
+  {% endif %}
+  {% if adverts %}
+    We found {{ "{:,}".format(adverts.adverts) }} adverts for them on
+    BuyRentKenya and Property24.
+    {% if adverts.repeats %}
+    {#- "repeated a listing", not "the same home": the within-portal match
+        (same photo, beds, baths, size and price) can't tell a reposted
+        advert from identical units in one block. To a renter both are
+        the same listing twice; claiming more than that isn't honest. #}
+    {{ "{:,}".format(adverts.repeats) }} of those ({{ adverts.repeat_pct }}%) repeated a
+    listing already counted, so you see {{ "{:,}".format(adverts.homes) }} here, each once.
+    {% endif %}
+    {% if adverts.on_both %}
+    {{ "{:,}".format(adverts.on_both) }} {{ "are" if adverts.on_both != 1 else "is" }} listed on both sites.
+    {% endif %}
+  {% endif %}
+  </p>
+
+  {% set priced = bed_links | selectattr("median_price") | list %}
+  {% if not bedrooms and priced | length > 1 %}
+  <table class="facts-table">
+    <caption>{{ "Monthly rent" if rent else "Asking prices" }} in {{ suburb_name }} by bedrooms</caption>
+    <thead>
+      <tr><th scope="col">Bedrooms</th><th scope="col">Homes</th>
+          <th scope="col">Median</th><th scope="col">Range</th></tr>
+    </thead>
+    <tbody>
+      {% for b in priced %}
+      <tr>
+        <th scope="row"><a href="/{{ cfg.prefix }}/{{ suburb_path }}/{{ b.bedrooms }}-bedroom">{{ b.bedrooms }} bedroom</a></th>
+        <td>{{ "{:,}".format(b.property_count) }}</td>
+        <td>{{ b.median_price | price }}</td>
+        <td>{% if b.low_price and b.high_price %}{{ b.low_price | ksh_short }}–{{ (b.high_price | ksh_short)[4:] }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% set compared = neighbours | selectattr("median_price") | list %}
+  {% if not bedrooms and compared and stats.median_price %}
+  {% set cheaper = compared | selectattr("median_price", "lt", stats.median_price) | sort(attribute="median_price") | list %}
+  <p>
+    {% if cheaper %}
+    Cheaper nearby: {% for n in cheaper[:3] %}<a href="/{{ cfg.prefix }}/{{ n.suburb | suburb_slug }}">{{ display_name(n.suburb) }}</a>
+    (median {{ n.median_price | ksh_short }}){{ ", " if not loop.last }}{% endfor %}.
+    {% else %}
+    {{ suburb_name }} is the cheapest of its neighbouring suburbs on Fikia.
+    {% endif %}
+  </p>
+  {% endif %}
+
+  {% if adverts and adverts.last_checked %}
+  <p class="muted">Prices are what the adverts ask, not what was agreed. Last checked against the listing sites: {{ adverts.last_checked }}.</p>
+  {% else %}
+  <p class="muted">Prices are what the adverts ask, not what was agreed.</p>
+  {% endif %}
+</section>

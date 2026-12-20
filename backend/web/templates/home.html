@@ -69,16 +69,30 @@
 {% set qs = "&category=" ~ filters.category ~ "&location=" ~ filters.location ~ (("&bedrooms=" ~ filters.bedrooms) if filters.bedrooms is not none else "") ~ (("&min_price=" ~ filters.min_price) if filters.min_price is not none else "") ~ (("&max_price=" ~ filters.max_price) if filters.max_price is not none else "") ~ (("&sort=" ~ filters.sort) if filters.sort != "newest" else "") %}
 {{ pagination(page, total_pages, "/", qs) }}
 
-{% if top_suburbs %}
-<section class="nearby">
-  <h2>Browse by suburb</h2>
-  <nav>
-    {% for s in top_suburbs %}
-    <a href="/{{ suburb_prefix }}/{{ s.suburb | suburb_slug }}">{{ s.suburb | title }}
-      ({{ s.property_count }})</a>
-    {% endfor %}
-    <a href="/{{ suburb_prefix }}">All suburbs →</a>
-  </nav>
+{% if popular.rent or popular.sale %}
+<section class="popular">
+  {% if popular.rent %}
+  <div>
+    <h2>Apartments for rent in Nairobi</h2>
+    <ul>
+      {% for s in popular.rent %}
+      <li><a href="/apartments-for-rent/{{ s.suburb | suburb_slug }}">Apartments for rent in {{ s.suburb | title }}</a></li>
+      {% endfor %}
+    </ul>
+    <p><a href="/apartments-for-rent">All suburbs →</a></p>
+  </div>
+  {% endif %}
+  {% if popular.sale %}
+  <div>
+    <h2>Homes for sale in Nairobi</h2>
+    <ul>
+      {% for s in popular.sale %}
+      <li><a href="/houses-for-sale/{{ s.suburb | suburb_slug }}">Homes for sale in {{ s.suburb | title }}</a></li>
+      {% endfor %}
+    </ul>
+    <p><a href="/houses-for-sale">All suburbs →</a></p>
+  </div>
+  {% endif %}
 </section>
 {% endif %}
 {% endblock %}

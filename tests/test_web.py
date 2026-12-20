@@ -90,7 +90,7 @@ STATS = {"suburb": "kilimani", "bedrooms": None, "is_suburb_total": True,
 
 def test_home_renders(client, monkeypatch):
     use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)],
-                         "suburb_stats": [FakeResult([STATS])]})
+                         "suburb_stats": [FakeResult([STATS]), FakeResult([STATS])]})
     r = client.get("/")
     assert r.status_code == 200
     assert "5 Bed Villa" in r.text
@@ -880,3 +880,142 @@ def test_sorted_pagination_is_nofollow_and_keeps_sort(client, monkeypatch):
                        "/houses-for-sale/westlands/2-bedroom?page=2&sort=price_asc")
     assert 'href="/houses-for-sale/westlands/2-bedroom?sort=price_asc" rel="nofollow"' in body
     assert 'page=3&amp;sort=price_asc" rel="nofollow"' in body
+
+
+
+# ── homepage popular searches ───────────────────────────────────────
+
+def test_sale_homepage_links_rent_suburbs_with_search_wording(client, monkeypatch):
+    """The default homepage is sale, but the rent pages carry the searches
+    that matter: link both, in the words people type."""
+    use_db(monkeypatch, {
+        "properties": [FakeResult([PROP], count=1)],
+        "suburb_stats": [FakeResult([{"suburb": "langata", "property_count": 704}]),
+                         FakeResult([{"suburb": "karen", "property_count": 300}])],
+    })
+    body = client.get("/").text
+    assert '<a href="/apartments-for-rent/langata">Apartments for rent in Langata</a>' in body
+    assert '<a href="/houses-for-sale/karen">Homes for sale in Karen</a>' in body
+
+
+def test_homepage_survives_missing_suburb_stats(client, monkeypatch):
+    use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)]})
+    r = client.get("/")
+    assert r.status_code == 200
+    assert 'class="popular"' not in r.text
+
+
+# ── segment "what it costs" block ───────────────────────────────────
+
+RENT_TOTAL = {"suburb": "langata", "category": "rent", "bedrooms": None,
+              "is_suburb_total": True, "property_count": 704,
+              "median_price": 45000, "low_price": 18000, "high_price": 150000}
+BED_ROWS = [
+    {"bedrooms": 1, "property_count": 120, "median_price": 25000,
+     "low_price": 12000, "high_price": 45000},
+    {"bedrooms": 2, "property_count": 300, "median_price": 40000,
+     "low_price": 20000, "high_price": 80000},
+    {"bedrooms": 3, "property_count": 200, "median_price": 65000,
+     "low_price": 35000, "high_price": 150000},
+]
+NEIGHBOURS = [
+    {"suburb": "karen", "property_count": 241, "median_price": 90000},
+    {"suburb": "south c", "property_count": 80, "median_price": 30000},
+]
+ADVERTS = {"adverts": 1100, "homes": 704, "on_both": 52,
+           "last_checked": "2026-11-25T04:10:00+00:00"}
+
+
+def _facts(client, monkeypatch, query="/apartments-for-rent/langata",
+           adverts=ADVERTS, neighbours=NEIGHBOURS):
+    responses = {
+        "suburb_stats": [FakeResult([RENT_TOTAL]), FakeResult(BED_ROWS),
+                         FakeResult(neighbours)],
+        "properties": [FakeResult([PROP], count=704)],
+    }
+    if adverts is not None:
+        responses["suburb_adverts"] = [FakeResult([adverts] if adverts else [])]
+    use_db(monkeypatch, responses)
+    r = client.get(query)
+    assert r.status_code == 200
+    return r.text
+
+
+def test_facts_block_states_median_and_repeats(client, monkeypatch):
+    body = _facts(client, monkeypatch)
+    assert "How much is rent in Langata?" in body
+    assert "KSh 45,000 a month" in body
+    assert "1,100 adverts" in body
+    assert "396 of those (36%) repeated a" in body
+    assert "52 are listed on both sites" in body
+    assert "Last checked against the listing sites: 25 Nov 2026" in body
+
+
+def test_facts_table_links_bedroom_pages(client, monkeypatch):
+    body = _facts(client, monkeypatch)
+    assert 'class="facts-table"' in body
+    assert '<a href="/apartments-for-rent/langata/2-bedroom">2 bedroom</a>' in body
+    assert "KSh 20K–80K" in body
+
+
+def test_facts_names_cheaper_neighbours_only(client, monkeypatch):
+    body = _facts(client, monkeypatch)
+    facts = body.split('class="facts"')[1].split("</section>")[0]
+    assert "Cheaper nearby:" in facts and "South C" in facts
+    assert "Karen" not in facts          # dearer than Langata
+
+
+def test_facts_without_matview_still_renders(client, monkeypatch):
+    """suburb_adverts.sql not run yet: page and median still render, the
+    advert sentence is simply absent."""
+    body = _facts(client, monkeypatch, adverts=None)
+    assert "KSh 45,000 a month" in body
+    assert "adverts for them" not in body
+
+
+def test_facts_hides_impossible_counts(client, monkeypatch):
+    """Fewer adverts than homes means the matview is stale or mid-rebuild."""
+    body = _facts(client, monkeypatch,
+                  adverts={"adverts": 10, "homes": 704, "on_both": 0,
+                           "last_checked": None})
+    assert "adverts for them" not in body
+
+
+def test_facts_only_on_default_view(client, monkeypatch):
+    use_db(monkeypatch, {
+        "suburb_stats": [FakeResult([RENT_TOTAL]), FakeResult(BED_ROWS),
+                         FakeResult(NEIGHBOURS)],
+        "properties": [FakeResult([PROP], count=704)],
+    })
+    for q in ("/apartments-for-rent/langata?sort=price_asc",
+              "/apartments-for-rent/langata?page=2"):
+        use_db(monkeypatch, {
+            "suburb_stats": [FakeResult([RENT_TOTAL]), FakeResult(BED_ROWS),
+                             FakeResult(NEIGHBOURS)],
+            "properties": [FakeResult([PROP], count=704)],
+        })
+        body = client.get(q).text
+        assert 'class="facts"' not in body, q
+
+
+def test_sale_facts_say_asking_price(client, monkeypatch):
+    total = dict(RENT_TOTAL, category="sale", median_price=22000000,
+                 low_price=8000000, high_price=90000000)
+    use_db(monkeypatch, {
+        "suburb_stats": [FakeResult([total]), FakeResult([]), FakeResult([])],
+        "properties": [FakeResult([PROP], count=704)],
+        "suburb_adverts": [FakeResult([])],
+    })
+    body = client.get("/houses-for-sale/langata").text
+    assert "Home prices in Langata" in body
+    assert "median asking price" in body
+    assert "a month" not in body.split('class="facts"')[1]
+
+
+def test_ksh_short():
+    from backend.web.routes import format_ksh_short
+    assert format_ksh_short(45000) == "KSh 45K"
+    assert format_ksh_short(42500) == "KSh 42.5K"
+    assert format_ksh_short(1250000) == "KSh 1.25M"
+    assert format_ksh_short(22000000) == "KSh 22M"
+    assert format_ksh_short(None) == ""

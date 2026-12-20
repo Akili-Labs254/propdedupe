@@ -55,6 +55,16 @@ laptop on a home connection.
    skip it and the next run grows the database instead. `listings` is too
    big for the editor's timeout; autovacuum handles it.
 
+5. Refresh the segment-page advert counts (~30s):
+
+   ```sql
+   refresh materialized view suburb_adverts;
+   ```
+
+   Powers "1,100 adverts, 36% repeats" on suburb pages. Skipped, the
+   numbers stay one build behind; the page hides them if they stop
+   adding up.
+
 Before step 3, check DB size (Supabase dashboard, or
 `select pg_size_pretty(pg_database_size(current_database()));`). The
 rebuild needs headroom; above ~420 MB of 500, trim first.
@@ -120,6 +130,8 @@ python -m scripts.backfill_suburbs
 | `rental_support.sql` | category columns (sale/rent partition), per-category suburb_stats |
 | `admin_stats.sql` | dedup_stats + most_duplicated views, hide_generic_images() |
 | `hash_backfill_index.sql` | partial index so the hash backfill query doesn't time out |
+| `shortlist_requests.sql` | /find shortlist requests table (RLS on, service_role only) |
+| `suburb_adverts.sql` | materialized advert/home counts per segment (refresh after each rebuild) |
 
 All idempotent. VACUUM statements must run as single statements (the
 editor wraps multi-statement queries in a transaction).

@@ -130,6 +130,55 @@ def segment_stats(db, suburb: str, category: str,
     return rows.data[0] if rows.data else None
 
 
+def advert_stats(db, suburb: str, category: str,
+                 bedrooms: Optional[int] = None) -> Optional[dict]:
+    """Adverts collected vs distinct homes for one segment, from the
+    suburb_adverts matview (see backend/db/suburb_adverts.sql).
+
+    Decoration, never load-bearing: None if the matview is missing,
+    errors, or holds numbers that can't be right (fewer adverts than
+    homes means it's mid-rebuild or stale), and the block is hidden.
+    """
+    try:
+        q = (db.table("suburb_adverts")
+             .select("adverts, homes, on_both, last_checked")
+             .eq("suburb", suburb).eq("category", category))
+        if bedrooms is None:
+            q = q.eq("is_suburb_total", True)
+        else:
+            q = q.eq("is_suburb_total", False).eq("bedrooms", bedrooms)
+        rows = q.limit(1).execute().data
+    except Exception:
+        return None
+    if not rows:
+        return None
+    row = rows[0]
+    adverts, homes = row.get("adverts") or 0, row.get("homes") or 0
+    if homes <= 0 or adverts < homes:
+        return None
+    repeats = adverts - homes
+    return {
+        "adverts": adverts,
+        "homes": homes,
+        "repeats": repeats,
+        "repeat_pct": round(100 * repeats / adverts),
+        "on_both": row.get("on_both") or 0,
+        "last_checked": _day(row.get("last_checked")),
+    }
+
+
+def _day(ts) -> Optional[str]:
+    """'2026-11-25T03:14:00+00:00' -> '25 Nov 2026'; junk -> None."""
+    if not ts:
+        return None
+    try:
+        from datetime import datetime
+        d = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return f"{d.day} {d:%b %Y}"
+
+
 def fetch_properties(db, suburb: str, category: str,
                      bedrooms: Optional[int], page: int,
                      sort: str = DEFAULT_SORT):
@@ -166,7 +215,7 @@ def qualifying_neighbours(db, suburb: str, category: str) -> List[dict]:
     if not neighbours:
         return []
     rows = (db.table("suburb_stats")
-            .select("suburb, property_count")
+            .select("suburb, property_count, median_price")
             .eq("category", category)
             .eq("is_suburb_total", True)
             .gte("property_count", MIN_SEGMENT)
@@ -245,7 +294,8 @@ def _segment_page(request: Request, suburb: str, category: str,
     bed_links = []
     if bedrooms is None:
         rows = (db.table("suburb_stats")
-                .select("bedrooms, property_count")
+                .select("bedrooms, property_count, median_price, "
+                        "low_price, high_price")
                 .eq("suburb", suburb)
                 .eq("category", category)
                 .eq("is_suburb_total", False)
@@ -271,6 +321,11 @@ def _segment_page(request: Request, suburb: str, category: str,
         "category": category,
         "cfg": cfg,
         "thin": thin,
+        # Only on the default view: sorted/paged variants are noindexed or
+        # secondary, and the block is for the page Google ranks.
+        "adverts": (advert_stats(db, suburb, category, bedrooms)
+                    if page == 1 and sort == DEFAULT_SORT else None),
+        "show_facts": page == 1 and sort == DEFAULT_SORT,
     })
 
 

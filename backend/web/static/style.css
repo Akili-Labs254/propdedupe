@@ -197,3 +197,20 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
 .shortlist-cta .muted { color: var(--muted); font-size: 0.85rem; }
 .other-area { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.8rem; font-size: 0.9rem; color: var(--muted); }
 .other-area input { padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; font-size: 1rem; max-width: 320px; }
+
+/* "What it costs" block on segment pages */
+.facts { margin: 2rem 0 1rem; max-width: 46rem; }
+.facts h2 { margin-bottom: 0.5rem; }
+.facts p { line-height: 1.6; }
+.facts-table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.95rem; }
+.facts-table caption { text-align: left; font-weight: 600; margin-bottom: 0.4rem; }
+.facts-table th, .facts-table td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+.facts-table thead th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.facts-table tbody th, .facts-table td:nth-child(2), .facts-table td:nth-child(3) { white-space: nowrap; }
+@media (max-width: 480px) { .facts-table th, .facts-table td { padding: 0.45rem 0.35rem; } }
+
+/* Homepage popular searches */
+.popular { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem; margin: 2rem 0; }
+.popular h2 { font-size: 1.1rem; margin-bottom: 0.5rem; }
+.popular ul { list-style: none; padding: 0; margin: 0; columns: 2 14rem; column-gap: 1.5rem; }
+.popular li { margin: 0.25rem 0; break-inside: avoid; }
