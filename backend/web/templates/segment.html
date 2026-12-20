@@ -9,8 +9,15 @@
 {% block description %}{{ stats.property_count }} {{ page_title | lower }}{% if stats.median_price %}, median {{ stats.median_price | price }}{% if stats.low_price and stats.high_price %} (most {{ stats.low_price | price }}–{{ stats.high_price | price }}){% endif %}{% endif %}. Deduplicated across every listing site, stale adverts removed.{% endblock %}
 
 {% block head %}
-<link rel="canonical" href="{{ BASE_URL }}{{ base_path }}">
-{% if thin %}<meta name="robots" content="noindex,follow">{% endif %}
+{# Each page of the default (newest) order is its own canonical: page 39
+   lists different properties from page 1, so pointing it at page 1 was a
+   hint Google ignored (Dec 2026 export: 113 ?page= URLs ranking on their
+   own). Sorted variants repeat the same properties in another order, so
+   they point at the unsorted page AND carry noindex: the canonical alone
+   didn't hold (95 ?sort= URLs had 1,058 impressions, more than the clean
+   pages for the same suburbs, at an average position of 64). #}
+<link rel="canonical" href="{{ BASE_URL }}{{ base_path }}{% if page > 1 %}?page={{ page }}{% endif %}">
+{% if thin or sort != "newest" %}<meta name="robots" content="noindex,follow">{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -44,8 +51,8 @@
 {% endif %}
 
 {# Sort is a GET form so the URL stays shareable and crawlable. The
-   canonical above always points at base_path, so sorted variants
-   consolidate rather than competing as duplicates. #}
+   sorted variants are noindexed and canonicalise to the unsorted page
+   (see head), so they don't compete as duplicates. #}
 <form class="sort-bar" method="get" action="{{ base_path }}">
   <label for="sort">Sort</label>
   <select name="sort" id="sort" onchange="this.form.submit()">

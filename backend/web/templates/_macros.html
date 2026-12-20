@@ -33,9 +33,17 @@
 {% macro pagination(page, total_pages, base_path, qs="") %}
 {% if total_pages > 1 %}
 <nav class="pagination">
-  {% if page > 1 %}<a href="{{ base_path }}?page={{ page - 1 }}{{ qs }}">&larr; Previous</a>{% endif %}
+  {# Page 1 links to the clean URL, never ?page=1: that was a duplicate
+     of the page itself in the index. Sorted links are nofollow: sorted
+     pages are noindexed and hold the same properties as the default
+     order, so crawling 40 deep of each only spends crawl budget the
+     clean pages need. Filter links stay followable: deep homepage pages
+     are still how single-source property pages get discovered. #}
+  {% set rel = ' rel="nofollow"' if 'sort=' in qs else '' %}
+  {% if page == 2 %}<a href="{{ base_path }}{{ ('?' ~ qs[1:]) if qs else '' }}"{{ rel | safe }}>&larr; Previous</a>
+  {% elif page > 2 %}<a href="{{ base_path }}?page={{ page - 1 }}{{ qs }}"{{ rel | safe }}>&larr; Previous</a>{% endif %}
   <span>Page {{ page }} of {{ "{:,}".format(total_pages) }}</span>
-  {% if page < total_pages %}<a href="{{ base_path }}?page={{ page + 1 }}{{ qs }}">Next &rarr;</a>{% endif %}
+  {% if page < total_pages %}<a href="{{ base_path }}?page={{ page + 1 }}{{ qs }}"{{ rel | safe }}>Next &rarr;</a>{% endif %}
 </nav>
 {% endif %}
 {% endmacro %}

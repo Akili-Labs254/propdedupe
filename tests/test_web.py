@@ -835,3 +835,48 @@ def test_stats_reports_active_figures(client, monkeypatch):
     assert body["active_properties"] == 40000
     assert body["active_dedup_rate_pct"] == 33.3
     assert body["dedup_rate_pct"] == 35.0
+
+
+# ── segment pagination indexing (Dec 2026 GSC export) ────────────────
+
+def test_sorted_segment_is_noindexed(client, monkeypatch):
+    """The canonical alone didn't consolidate sorted variants: 95 ?sort=
+    URLs were ranking on their own, ahead of the clean pages."""
+    _, body = _segment(client, monkeypatch,
+                       "/houses-for-sale/westlands/2-bedroom?sort=price_desc")
+    assert 'content="noindex,follow"' in body
+
+
+def test_default_order_segment_is_indexable(client, monkeypatch):
+    _, body = _segment(client, monkeypatch, "/houses-for-sale/westlands/2-bedroom")
+    assert "noindex" not in body
+
+
+def test_paginated_segment_is_its_own_canonical(client, monkeypatch):
+    """Page 3 lists different properties from page 1; canonicalising it
+    to page 1 was a hint Google ignored."""
+    _, body = _segment(client, monkeypatch,
+                       "/houses-for-sale/westlands/2-bedroom?page=3")
+    canon = body.split('rel="canonical" href="')[1].split('"')[0]
+    assert canon.endswith("/houses-for-sale/westlands/2-bedroom?page=3")
+
+
+def test_sorted_page_canonical_drops_sort_keeps_page(client, monkeypatch):
+    _, body = _segment(client, monkeypatch,
+                       "/houses-for-sale/westlands/2-bedroom?page=3&sort=price_asc")
+    canon = body.split('rel="canonical" href="')[1].split('"')[0]
+    assert canon.endswith("/2-bedroom?page=3")
+
+
+def test_page_two_links_back_to_clean_url(client, monkeypatch):
+    """?page=1 was being indexed as a duplicate of the clean page."""
+    _, body = _segment(client, monkeypatch, "/houses-for-sale/westlands/2-bedroom?page=2")
+    assert "?page=1" not in body
+    assert 'href="/houses-for-sale/westlands/2-bedroom">&larr; Previous' in body
+
+
+def test_sorted_pagination_is_nofollow_and_keeps_sort(client, monkeypatch):
+    _, body = _segment(client, monkeypatch,
+                       "/houses-for-sale/westlands/2-bedroom?page=2&sort=price_asc")
+    assert 'href="/houses-for-sale/westlands/2-bedroom?sort=price_asc" rel="nofollow"' in body
+    assert 'page=3&amp;sort=price_asc" rel="nofollow"' in body
