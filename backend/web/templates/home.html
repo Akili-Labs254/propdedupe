@@ -22,6 +22,8 @@
 </section>
 {% endif %}
 
+{% if filters.category == "rent" %}{% include "_shortlist_cta.html" %}{% endif %}
+
 <section class="search-box">
   <form method="get" action="/">
     <select name="category">

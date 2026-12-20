@@ -32,6 +32,8 @@
   Duplicates across listing sites merged; adverts that disappeared are removed.
 </p>
 
+{% if category == "rent" %}{% include "_shortlist_cta.html" %}{% endif %}
+
 {% if bed_links %}
 <nav class="sub-segments">
   {% for b in bed_links %}

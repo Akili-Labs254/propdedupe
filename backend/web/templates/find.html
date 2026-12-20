@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Find a rental in Nairobi, checked for you | Fikia{% endblock %}
+{% block description %}Tell us what you need and we'll send you a shortlist of Nairobi rentals we've checked are really available. Free during the founding beta.{% endblock %}
+{% block head %}<link rel="canonical" href="{{ BASE_URL }}/find">{% endblock %}
+
+{% block content %}
+<section class="find">
+  <h1>Find a place to rent in Nairobi</h1>
+  <p class="intro">Answer a few quick questions. We'll show you live matches, and
+  if you want, we'll call the agents and send you a shortlist we've checked
+  is really available.</p>
+
+  <form method="get" action="/find/results" class="find-form">
+    <fieldset>
+      <legend>Where are you right now?</legend>
+      <div class="pills">
+        {% for key, label in WHERE.items() %}
+        <label class="pill"><input type="radio" name="where" value="{{ key }}" {% if loop.first %}required{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Which areas? <span class="muted">Pick up to {{ MAX_AREAS }}, or skip if you're not sure</span></legend>
+      <div class="pills">
+        {% for a in areas %}
+        <label class="pill"><input type="checkbox" name="areas" value="{{ a.suburb }}"> {{ display_name(a.suburb) }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Monthly budget (KSh)</legend>
+      <div class="pills">
+        {% for key, b in BUDGETS.items() %}
+        <label class="pill"><input type="radio" name="budget" value="{{ key }}" {% if loop.first %}required{% endif %}> {{ b[0] }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Bedrooms</legend>
+      <div class="pills">
+        {% for key, label in BEDS.items() %}
+        <label class="pill"><input type="radio" name="beds" value="{{ key }}" {% if key == "any" %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Must-haves <span class="muted">We check these when we call the agent</span></legend>
+      <div class="pills">
+        {% for key, label in MUST_HAVES.items() %}
+        <label class="pill"><input type="checkbox" name="must" value="{{ key }}"> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>When are you moving?</legend>
+      <div class="pills">
+        {% for key, label in WHEN.items() %}
+        <label class="pill"><input type="radio" name="when" value="{{ key }}" {% if loop.first %}required{% endif %}> {{ label }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <button type="submit" class="btn-primary">Show me matches</button>
+  </form>
+</section>
+{% endblock %}

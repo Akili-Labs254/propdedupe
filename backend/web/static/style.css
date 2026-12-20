@@ -155,3 +155,43 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
 }
 .sort-bar label { color: #6b7280; }
 .sort-bar .muted { color: #6b7280; font-size: 0.8rem; }
+
+/* /find: the shortlist funnel. Phone-first: every answer is a tap. */
+.find { max-width: 720px; }
+.find h1 { font-size: 1.5rem; margin: 1.2rem 0 0.3rem; }
+.find fieldset { border: none; padding: 0; margin: 1.4rem 0; }
+.find legend { font-weight: 600; margin-bottom: 0.5rem; }
+.find legend .muted, .find .muted { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+.pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pill {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.55rem 0.9rem; background: var(--card);
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: 0.95rem; cursor: pointer;
+}
+.pill input { accent-color: var(--accent); }
+.pill:has(input:checked) { border-color: var(--accent); background: #e6f4f1; }
+.btn-primary {
+  padding: 0.8rem 1.6rem; background: var(--accent); color: #fff;
+  border: none; border-radius: 8px; font-size: 1rem; cursor: pointer;
+}
+.offer {
+  margin-top: 2rem; padding: 1.2rem; background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px;
+}
+.offer h2 { margin-top: 0; font-size: 1.2rem; }
+.offer .beta { background: #f1f1ef; padding: 0.6rem 0.8rem; border-radius: 6px; font-size: 0.9rem; }
+.find-contact { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 1rem; }
+.find-contact label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; }
+.find-contact input[type="tel"], .find-contact input[type="text"], .find-contact input[type="email"] {
+  padding: 0.65rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; font-size: 1rem;
+}
+.find-contact .consent { flex-direction: row; align-items: flex-start; gap: 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.find-contact .hp { position: absolute; left: -9999px; }
+.form-error { background: #fdecea; color: #b3372f; padding: 0.6rem 0.8rem; border-radius: 6px; }
+.shortlist-cta {
+  margin: 1rem 0; padding: 0.8rem 1rem; background: #e6f4f1;
+  border-radius: 8px; font-size: 0.95rem;
+}
+.shortlist-cta a { color: var(--accent); font-weight: 600; }
+.shortlist-cta .muted { color: var(--muted); font-size: 0.85rem; }
