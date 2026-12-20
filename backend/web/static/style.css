@@ -216,9 +216,24 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
 .popular li { margin: 0.25rem 0; break-inside: avoid; }
 
 /* Site-wide shortlist link (header) */
-.header-cta { margin-left: auto; font-size: 0.9rem; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; }
-.header-cta:hover { text-decoration: underline; }
-@media (max-width: 560px) { .site-header .tagline { display: none; } }
+.header-cta {
+  margin-left: auto; align-self: center; white-space: nowrap;
+  background: var(--accent); color: #fff; text-decoration: none;
+  font-weight: 600; font-size: 0.95rem;
+  padding: 0.55rem 1rem; border-radius: 999px;
+}
+.header-cta:hover { filter: brightness(1.1); }
+.hero-cta { margin-top: 0.9rem; }
+.hero-cta a {
+  display: inline-block; background: var(--accent); color: #fff; text-decoration: none;
+  font-weight: 600; padding: 0.7rem 1.2rem; border-radius: 8px;
+}
+.hero-cta a:hover { filter: brightness(1.1); }
+.hero-cta .muted { display: block; margin-top: 0.5rem; font-size: 0.9rem; }
+@media (max-width: 560px) {
+  .site-header .tagline { display: none; }
+  .header-cta { font-size: 0.85rem; padding: 0.45rem 0.8rem; }
+}
 
 /* Property page: listing not re-seen recently */
 .stale-banner { margin: 0.5rem 0 1rem; padding: 0.7rem 1rem; background: #fff7e6; border-radius: 8px; font-size: 0.95rem; }

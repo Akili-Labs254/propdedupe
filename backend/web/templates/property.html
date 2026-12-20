@@ -87,7 +87,8 @@
   {% if p.category == "rent" and not stale %}
   {% set cta_link = find_link(p.suburb, p.bedrooms, p.price, "property") %}
   {% set cta_head = "Want more like this?" %}
-  {% set cta_body = "Tell us your budget and must-haves and we'll call the agents and send you a shortlist of similar places we've confirmed are available." %}
+  {% set cta_body = "Tell us your budget and must-haves. We call the agents and WhatsApp you similar places that are really available, within 48 hours." %}
+  {% set cta_button = "Find me similar places →" %}
   {% include "_shortlist_cta.html" %}
   {% endif %}
 </article>

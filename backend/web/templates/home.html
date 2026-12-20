@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import property_card, pagination %}
 
+{% block header_cta %}{% if not trust %}{{ super() }}{% endif %}{% endblock %}
+
 {% block head %}
 {# Every filter combination is a distinct URL serving near-duplicate
    results: the faceted-navigation trap. Canonical points every variant
@@ -19,6 +21,8 @@
   duplicates, and drop adverts that have quietly expired — leaving
   {{ "{:,}".format(trust.properties) }} real properties. Enquiries go
   straight to the original advert.</p>
+  <p class="hero-cta"><a href="/find?via=hero">Renting? Find me a place →</a>
+  <span class="muted">Tell us your budget. We call the agents and WhatsApp you only places that are really available. Free during the beta.</span></p>
 </section>
 {% endif %}
 

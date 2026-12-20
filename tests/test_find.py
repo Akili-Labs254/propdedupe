@@ -343,6 +343,9 @@ def test_header_link_everywhere_but_the_funnel(client, monkeypatch):
     from tests.test_web import FakeResult, PROP, use_db
     use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)]})
     assert 'class="header-cta" href="/find?via=header"' in client.get("/").text
+    use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)],
+                         "listings": [FakeResult([], count=0)]})
+    assert 'class="header-cta"' in client.get("/property/5-bed-villa-abc123").text
     use(monkeypatch, FakeDB({"suburb_stats": SUBURBS}))
     assert 'class="header-cta"' not in client.get("/find").text
 
@@ -392,3 +395,15 @@ def test_sale_property_has_no_rental_funnel(client, monkeypatch):
 def test_inactive_property_is_marked_stale(client, monkeypatch):
     body = _property(client, monkeypatch, status="inactive")
     assert 'class="stale-banner"' in body
+
+
+
+def test_homepage_hero_button_replaces_header_button(client, monkeypatch):
+    """With the hero showing, one button at the top, not two."""
+    from tests.test_web import FakeResult, PROP, use_db
+    use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1),
+                                        FakeResult([], count=41271)],
+                         "listings": [FakeResult([], count=74597)]})
+    body = client.get("/").text
+    assert 'href="/find?via=hero"' in body
+    assert 'class="header-cta"' not in body

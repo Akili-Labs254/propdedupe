@@ -1,9 +1,12 @@
 {# Shortlist call-to-action. Include with, optionally set beforehand:
      cta_link  prefilled /find URL (find_link(...)); default /find
-     cta_head  bold opener;  cta_body  one line of pitch
+     cta_head  bold opener;  cta_body  one line of pitch;  cta_button  link text
+   Copy leads with the pain (adverts that are already gone) and the
+   outcome, not our jargon: "checked shortlist" meant nothing to anyone
+   who hadn't read the /find page.
    Rentals only: /find is a rental funnel, so never include on sale pages. #}
 <aside class="shortlist-cta">
-  <strong>{{ cta_head | default("Want it more personalised?") }}</strong>
-  {{ cta_body | default("Tell us what you need and we'll call the agents and send you places we've confirmed are really available.") }}
-  <a href="{{ cta_link | default('/find') }}">Get a checked shortlist →</a> <span class="muted">Free during the beta.</span>
+  <strong>{{ cta_head | default("Tired of calling about places that are already gone?") }}</strong>
+  {{ cta_body | default("Tell us your budget and must-haves. We call the agents and WhatsApp you only places that are really available, within 48 hours.") }}
+  <a href="{{ cta_link | default('/find') }}">{{ cta_button | default("Find me a place →") }}</a> <span class="muted">Free during the beta.</span>
 </aside>

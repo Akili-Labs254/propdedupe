@@ -74,7 +74,7 @@
   {% endif %}
 
   {% if rent %}
-  <p>Adverts go stale fast. <a href="{{ find_link(suburb, bedrooms, None, 'facts') }}">Get a shortlist of {{ ((bedrooms ~ "-bed ") if bedrooms) }}{{ suburb_name }} rentals we've called and confirmed →</a></p>
+  <p>Adverts go stale fast. <a href="{{ find_link(suburb, bedrooms, None, 'facts') }}">Tell us your budget and we'll WhatsApp you {{ ((bedrooms ~ "-bed ") if bedrooms) }}{{ suburb_name }} places that are really available →</a></p>
   {% endif %}
 
   {% if adverts and adverts.last_checked %}
