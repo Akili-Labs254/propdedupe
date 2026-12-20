@@ -197,10 +197,12 @@ def test_rent_pages_link_to_find_and_sale_pages_dont(client, monkeypatch):
     from tests.test_web import FakeResult, PROP, use_db
     use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)],
                          "suburb_stats": [FakeResult([])]})
-    assert 'href="/find"' in client.get("/?category=rent").text
+    assert 'href="/find?via=home"' in client.get("/?category=rent").text
     use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)],
                          "suburb_stats": [FakeResult([])]})
-    assert 'href="/find"' not in client.get("/?category=sale").text
+    # /find is a rental funnel: no shortlist box on sale pages (the header
+    # link, which says "Renting?", is the only way in from there).
+    assert 'class="shortlist-cta"' not in client.get("/?category=sale").text
 
 
 
@@ -245,3 +247,148 @@ def test_form_offers_every_suburb_as_autocomplete(client, monkeypatch):
     r = client.get("/find")
     assert r.text.count('<option value="Suburb') == 40      # all, in the datalist
     assert r.text.count('name="areas"') == find.AREA_CHOICES  # top ones as pills
+
+
+
+# ── prefilled links and attribution ──────────────────────────────────
+
+SUBURBS = [[{"suburb": "kilimani", "property_count": 900},
+            {"suburb": "south b", "property_count": 250}]]
+
+
+def test_find_link_builds_prefilled_url():
+    assert (find.find_link("langata", 2, 45000, "property")
+            == "/find?areas=langata&beds=2&budget=40-70&via=property")
+    assert find.find_link("karen", 6, 250000) == "/find?areas=karen&beds=4&budget=120%2B"
+    assert find.find_link() == "/find"
+    assert find.find_link(None, None, None, "Bad Ref!") == "/find"
+
+
+def test_budget_bucket_edges():
+    assert find.budget_for(19999) == "u20"
+    assert find.budget_for(20000) == "20-40"
+    assert find.budget_for(120000) == "120+"
+    assert find.budget_for(None) is None and find.budget_for("x") is None
+
+
+def test_form_prefills_from_link(client, monkeypatch):
+    use(monkeypatch, FakeDB({"suburb_stats": SUBURBS}))
+    body = client.get("/find?areas=south+b&beds=2&budget=40-70&via=property").text
+    assert 'value="south b" checked' in body
+    assert 'name="budget" value="40-70" required checked' not in body  # not the first pill
+    assert 'value="40-70" checked' in body
+    assert 'name="beds" value="2" checked' in body
+    assert 'name="beds" value="any" checked' not in body
+    assert '<input type="hidden" name="via" value="property">' in body
+
+
+def test_form_prefill_drops_unknown_areas_and_junk(client, monkeypatch):
+    use(monkeypatch, FakeDB({"suburb_stats": SUBURBS}))
+    body = client.get("/find?areas=atlantis&budget=lots&beds=9&via=<x>").text
+    assert "atlantis" not in body.lower()
+    assert 'name="beds" value="any" checked' in body
+    assert 'name="via"' not in body
+
+
+def test_prefilled_suburb_outside_top_pills_gets_a_pill(client, monkeypatch):
+    many = [{"suburb": f"s{i:02d}", "property_count": 1000 - i} for i in range(30)]
+    use(monkeypatch, FakeDB({"suburb_stats": [many]}))
+    body = client.get("/find?areas=s29").text
+    assert 'value="s29" checked' in body
+
+
+def test_request_stores_ref_and_via(client, monkeypatch):
+    db = use(monkeypatch, FakeDB())
+    client.post("/find/request", data=dict(VALID, ref="fb-kilimani", via="property"),
+                follow_redirects=False)
+    row = db.inserted[0][1]
+    assert row["ref"] == "fb-kilimani" and row["via"] == "property"
+
+
+def test_request_without_tags_stores_no_tag_keys(client, monkeypatch):
+    db = use(monkeypatch, FakeDB())
+    client.post("/find/request", data=dict(VALID, ref="", via="DROP TABLE"),
+                follow_redirects=False)
+    row = db.inserted[0][1]
+    assert "ref" not in row and "via" not in row
+
+
+def test_request_survives_missing_tag_columns(client, monkeypatch):
+    """ref/via columns not added yet (PGRST204): store the request anyway."""
+    class NoColumn(FakeDB):
+        def insert(self, row):
+            if "ref" in row or "via" in row:
+                err = Exception("Could not find the 'ref' column")
+                err.code = "PGRST204"
+                raise err
+            return super().insert(row)
+    db = use(monkeypatch, NoColumn())
+    r = client.post("/find/request", data=dict(VALID, ref="tiktok"),
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert db.inserted and "ref" not in db.inserted[0][1]
+
+
+def test_results_carry_tags_and_change_link_keeps_answers(client, monkeypatch):
+    use(monkeypatch, FakeDB())
+    body = client.get("/find/results?where=abroad&areas=south+b&budget=40-70"
+                      "&beds=2&when=month&ref=tiktok&via=facts").text
+    assert '<input type="hidden" name="via" value="facts">' in body
+    assert 'name="ref" value="tiktok"' in body
+    assert ('href="/find?areas=south+b&amp;budget=40-70&amp;beds=2'
+            '&amp;ref=tiktok&amp;via=facts"') in body
+
+
+def test_header_link_everywhere_but_the_funnel(client, monkeypatch):
+    from tests.test_web import FakeResult, PROP, use_db
+    use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)]})
+    assert 'class="header-cta" href="/find?via=header"' in client.get("/").text
+    use(monkeypatch, FakeDB({"suburb_stats": SUBURBS}))
+    assert 'class="header-cta"' not in client.get("/find").text
+
+
+# ── property pages ─────────────────────────────────────────────────────
+
+def _property(client, monkeypatch, category="rent", last_seen=None, status="active"):
+    from datetime import datetime, timezone
+    from tests.test_web import FakeResult, PROP, use_db
+    seen = last_seen or datetime.now(timezone.utc).isoformat()
+    p = dict(PROP, category=category, status=status, suburb="langata",
+             bedrooms=2, price=45000)
+    use_db(monkeypatch, {
+        "properties": [FakeResult([p])],
+        "listings": [FakeResult([{"source_id": 2, "url": "https://p24/x",
+                                  "title": "t", "price": 45000,
+                                  "status": "active", "last_seen": seen}])],
+    })
+    r = client.get("/property/5-bed-villa-abc123")
+    assert r.status_code == 200
+    return r.text
+
+
+def test_rent_property_offers_prefilled_shortlist(client, monkeypatch):
+    body = _property(client, monkeypatch)
+    assert "Want more like this?" in body
+    assert 'href="/find?areas=langata&amp;beds=2&amp;budget=40-70&amp;via=property"' in body
+    assert "stale-banner" not in body
+
+
+def test_stale_rent_property_says_so_and_offers_similar(client, monkeypatch):
+    body = _property(client, monkeypatch, last_seen="2026-09-02T10:00:00+00:00")
+    assert 'class="stale-banner"' in body
+    assert "Last seen on the listing sites on 2 Sep 2026" in body
+    assert "via=property-stale" in body
+    assert "Want more like this?" not in body     # one ask, not two
+
+
+def test_sale_property_has_no_rental_funnel(client, monkeypatch):
+    body = _property(client, monkeypatch, category="sale",
+                     last_seen="2026-09-02T10:00:00+00:00")
+    assert 'class="stale-banner"' in body        # honesty applies to sales too
+    assert "/find?areas" not in body
+    assert 'class="shortlist-cta"' not in body
+
+
+def test_inactive_property_is_marked_stale(client, monkeypatch):
+    body = _property(client, monkeypatch, status="inactive")
+    assert 'class="stale-banner"' in body

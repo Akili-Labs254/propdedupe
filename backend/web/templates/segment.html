@@ -39,7 +39,11 @@
   Duplicates across listing sites merged; adverts that disappeared are removed.
 </p>
 
-{% if category == "rent" %}{% include "_shortlist_cta.html" %}{% endif %}
+{% if category == "rent" %}
+{% set cta_link = find_link(suburb, bedrooms, None, "segment") %}
+{% set cta_body = "Tell us your budget and must-haves and we'll call the agents and send you " ~ ((bedrooms ~ "-bed ") if bedrooms) ~ "places in " ~ suburb_name ~ " we've confirmed are really available." %}
+{% include "_shortlist_cta.html" %}
+{% endif %}
 
 {% if bed_links %}
 <nav class="sub-segments">

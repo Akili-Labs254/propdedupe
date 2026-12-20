@@ -17,6 +17,8 @@ create table if not exists public.shortlist_requests (
     where_now    text,            -- nairobi | kenya | abroad
     areas        text[] not null default '{}',
     other_area   text,            -- typed area we don't index (searched by hand)
+    ref          text,            -- channel from the landing URL (?ref=fb-kilimani)
+    via          text,            -- placement tapped (property, segment, header...)
     budget       text,            -- key from find.BUDGETS
     bedrooms     text,            -- any | 1 | 2 | 3 | 4 (= 4+)
     must_haves   text[] not null default '{}',
@@ -31,6 +33,8 @@ create table if not exists public.shortlist_requests (
 
 -- Added after the first draft; harmless if the column already exists.
 alter table public.shortlist_requests add column if not exists other_area text;
+alter table public.shortlist_requests add column if not exists ref text;
+alter table public.shortlist_requests add column if not exists via text;
 
 alter table public.shortlist_requests enable row level security;
 revoke all on public.shortlist_requests from anon, authenticated;

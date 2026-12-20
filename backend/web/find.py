@@ -66,6 +66,69 @@ CANDIDATES = 40            # pulled, then filtered to recently checked ones
 # live. The funnel sells "checked", so its samples must hold to that.
 HORIZON_DAYS = 90
 PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{7,18}$")
+# Two tags travel form -> results -> request and are stored with it:
+#   ref  the CHANNEL that brought the visitor ("fb-kilimani", "tiktok"),
+#        from the landing URL. base.html stashes it in sessionStorage on
+#        arrival, and find.html copies it into the form, so it survives
+#        the visitor browsing three pages before tapping a shortlist link.
+#   via  the PLACEMENT they tapped ("property", "segment", "header").
+# Kept apart on purpose: if placements used ?ref=, the first one tapped
+# would be stashed as the session's channel and mislabel every outbound
+# click after it.
+REF_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
+
+
+def clean_ref(ref: Optional[str]) -> Optional[str]:
+    ref = (ref or "").strip().lower()
+    return ref if REF_RE.match(ref) else None
+
+
+def budget_for(price) -> Optional[str]:
+    """The BUDGETS bucket a monthly rent falls in, for prefilled links."""
+    if price is None:
+        return None
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        return None
+    for key, (_, lo, hi) in BUDGETS.items():
+        if (lo is None or p >= lo) and (hi is None or p < hi):
+            return key
+    return None
+
+
+def beds_for(bedrooms) -> Optional[str]:
+    try:
+        n = int(bedrooms)
+    except (TypeError, ValueError):
+        return None
+    if n >= 4:
+        return "4"
+    return str(n) if n >= 1 else None
+
+
+def find_link(suburb: Optional[str] = None, bedrooms=None, price=None,
+              via: Optional[str] = None) -> str:
+    """A /find URL with the form already filled in from what the visitor
+    was looking at: '/find?areas=langata&beds=2&budget=40-70&via=property'.
+    One less step between interest and a request."""
+    from urllib.parse import urlencode
+    params = []
+    if suburb:
+        params.append(("areas", suburb))
+    b = beds_for(bedrooms)
+    if b:
+        params.append(("beds", b))
+    bud = budget_for(price)
+    if bud:
+        params.append(("budget", bud))
+    v = clean_ref(via)
+    if v:
+        params.append(("via", v))
+    return "/find" + ("?" + urlencode(params) if params else "")
+
+
+templates.env.globals["find_link"] = find_link
 
 CARD_FIELDS = ("id, title, slug, price, price_min, price_max, location, "
                "bedrooms, bathrooms, beds_min, beds_max, baths_min, baths_max, "
@@ -142,9 +205,28 @@ def _rent_suburbs(db) -> List[dict]:
         return []   # never 500 the form over the suburb list
 
 
-def _results_context(c, matches, error=None, form=None):
+def _change_link(c, tags=None) -> str:
+    """'← Change answers' goes back to the form with the answers kept."""
+    from urllib.parse import urlencode
+    params = [("areas", a) for a in c["areas"]]
+    if c["budget"]:
+        params.append(("budget", c["budget"]))
+    if c["beds"] and c["beds"] != "any":
+        params.append(("beds", c["beds"]))
+    params += sorted((tags or {}).items())
+    return "/find" + ("?" + urlencode(params) if params else "")
+
+
+def _tags(ref: Optional[str], via: Optional[str]) -> Dict[str, str]:
+    """{"ref": .., "via": ..} with junk and empties dropped."""
+    out = {"ref": clean_ref(ref), "via": clean_ref(via)}
+    return {k: v for k, v in out.items() if v}
+
+
+def _results_context(c, matches, error=None, form=None, tags=None):
     return {
         "c": c, "matches": matches, "error": error, "form": form or {},
+        "tags": tags or {}, "change_link": _change_link(c, tags),
         "BUDGETS": BUDGETS, "BEDS": BEDS,
         "area_labels": [display_name(a) for a in c["areas"]],
         "must_labels": [MUST_HAVES[m].lower() for m in c["must"]],
@@ -152,11 +234,27 @@ def _results_context(c, matches, error=None, form=None):
 
 
 @router.get("/find")
-def find_form(request: Request):
+def find_form(request: Request,
+              areas: List[str] = Query([]),
+              budget: Optional[str] = Query(None),
+              beds: Optional[str] = Query(None),
+              ref: Optional[str] = Query(None),
+              via: Optional[str] = Query(None)):
     db = get_client()
     suburbs = _rent_suburbs(db)
+    known = {r["suburb"] for r in suburbs}
+    # Prefill from a link ("Get a checked shortlist of Langata 2-beds"):
+    # only values the form offers survive, same as clean_criteria.
+    pre = clean_criteria(None, [a for a in areas if a.strip().lower() in known],
+                         budget, beds, [], None)
+    pills = suburbs[:AREA_CHOICES]
+    shown = {r["suburb"] for r in pills}
+    # A prefilled suburb outside the top pills still gets a ticked pill.
+    pills = [r for r in suburbs if r["suburb"] in pre["areas"]
+             and r["suburb"] not in shown] + pills
     return templates.TemplateResponse(request, "find.html", {
-        "areas": suburbs[:AREA_CHOICES], "all_areas": suburbs,
+        "pre": pre, "tags": _tags(ref, via),
+        "areas": pills, "all_areas": suburbs,
         "display_name": display_name,
         "WHERE": WHERE, "BUDGETS": BUDGETS, "BEDS": BEDS,
         "MUST_HAVES": MUST_HAVES, "WHEN": WHEN, "MAX_AREAS": MAX_AREAS,
@@ -171,7 +269,9 @@ def find_results(request: Request,
                  beds: Optional[str] = Query(None),
                  must: List[str] = Query([]),
                  when: Optional[str] = Query(None),
-                 area_other: Optional[str] = Query(None)):
+                 area_other: Optional[str] = Query(None),
+                 ref: Optional[str] = Query(None),
+                 via: Optional[str] = Query(None)):
     db = get_client()
     known = ({r["suburb"] for r in _rent_suburbs(db)} if area_other else None)
     c = clean_criteria(where, areas, budget, beds, must, when,
@@ -181,7 +281,7 @@ def find_results(request: Request,
     matches = [] if (c["other"] and not c["areas"]) else sample_matches(db, c)
     return templates.TemplateResponse(
         request, "find_results.html",
-        _results_context(c, matches))
+        _results_context(c, matches, tags=_tags(ref, via)))
 
 
 @router.post("/find/request")
@@ -198,6 +298,8 @@ def find_request(request: Request,
                  must: List[str] = Form([]),
                  when: Optional[str] = Form(None),
                  area_other: Optional[str] = Form(None),
+                 ref: Optional[str] = Form(None),
+                 via: Optional[str] = Form(None),
                  shown: List[str] = Form([])):
     # The results page already moved a recognised typed area into
     # `areas`; whatever arrives as area_other is the unrecognised rest.
@@ -219,7 +321,8 @@ def find_request(request: Request,
             request, "find_results.html",
             _results_context(c, [] if (c["other"] and not c["areas"])
                              else sample_matches(db, c), error=error,
-                             form={"phone": phone, "name": name, "email": email}),
+                             form={"phone": phone, "name": name, "email": email},
+                             tags=_tags(ref, via)),
             status_code=422)
 
     row = {
@@ -230,9 +333,22 @@ def find_request(request: Request,
         "email": email.strip()[:120] or None, "consent": True,
         "shown_slugs": [s for s in shown if s][:SAMPLE_SIZE],
     }
+    tags = _tags(ref, via)
+    row.update(tags)
     # One plain insert, no retry: a retried insert after a lost response
-    # would store the request twice (with_retry's own warning).
-    get_client().table("shortlist_requests").insert(row).execute()
+    # would store the request twice (with_retry's own warning). The one
+    # exception: PGRST204 (no such column) means nothing was written, so
+    # if the ref/via columns haven't been added yet, store the request
+    # without them rather than lose a customer over a tracking tag.
+    db = get_client()
+    try:
+        db.table("shortlist_requests").insert(row).execute()
+    except Exception as e:
+        if getattr(e, "code", None) != "PGRST204" or not tags:
+            raise
+        for k in tags:
+            row.pop(k)
+        db.table("shortlist_requests").insert(row).execute()
     return RedirectResponse("/find/thanks", status_code=303)
 
 

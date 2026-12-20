@@ -4,9 +4,11 @@
 {% block title %}Your matches | Fikia{% endblock %}
 {% block head %}<meta name="robots" content="noindex,follow">{% endblock %}
 
+{% block header_cta %}{% endblock %}
+
 {% block content %}
 <section class="find">
-  <p class="crumbs"><a href="/find">← Change answers</a></p>
+  <p class="crumbs"><a href="{{ change_link }}">← Change answers</a></p>
   <h1>{% if matches %}Some live matches{% else %}No live matches yet{% endif %}</h1>
   <p class="intro">
     {% if c.beds != "any" %}{{ BEDS[c.beds] }} bed · {% endif %}
@@ -53,6 +55,8 @@
       {% if c.when %}<input type="hidden" name="when" value="{{ c.when }}">{% endif %}
       {% if c.other %}<input type="hidden" name="area_other" value="{{ c.other }}">{% endif %}
       {% for p in matches %}<input type="hidden" name="shown" value="{{ p.slug }}">{% endfor %}
+      <input type="hidden" name="ref" value="{{ tags.ref or '' }}" data-fill-ref>
+      {% if tags.via %}<input type="hidden" name="via" value="{{ tags.via }}">{% endif %}
 
       <label>WhatsApp number
         <input type="tel" name="phone" required autocomplete="tel"

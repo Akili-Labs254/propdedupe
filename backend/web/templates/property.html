@@ -42,6 +42,13 @@
 
   <h1>{{ p | display_title }}</h1>
   <p class="price-large">{{ p | price_range }}</p>
+  {% if stale %}
+  <p class="stale-banner">
+    {% if last_seen %}Last seen on the listing sites on {{ last_seen }}.{% else %}This advert hasn't been seen on the listing sites recently.{% endif %}
+    It may already be taken.
+    {% if p.category == "rent" %}<a href="{{ find_link(p.suburb, p.bedrooms, p.price, 'property-stale') }}">Want us to find similar places that are actually available? →</a>{% endif %}
+  </p>
+  {% endif %}
   {% if p.price_min and p.price_max and p.price_min != p.price_max %}
   <p class="hint">Sources list this property at different prices — see
   the original listings below.</p>
@@ -76,5 +83,12 @@
     </a>
     {% endfor %}
   </section>
+
+  {% if p.category == "rent" and not stale %}
+  {% set cta_link = find_link(p.suburb, p.bedrooms, p.price, "property") %}
+  {% set cta_head = "Want more like this?" %}
+  {% set cta_body = "Tell us your budget and must-haves and we'll call the agents and send you a shortlist of similar places we've confirmed are available." %}
+  {% include "_shortlist_cta.html" %}
+  {% endif %}
 </article>
 {% endblock %}

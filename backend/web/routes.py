@@ -8,7 +8,7 @@ facts only, always link out to the source site, never rehost images
 import math
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -459,7 +459,41 @@ def property_page(request: Request, slug: str):
             "active": l["status"] == "active",
         })
 
+    last_seen = latest_seen(listings.data)
     return templates.TemplateResponse(request, "property.html", {
         "p": p,
         "sources": sources,
+        "last_seen": _day_label(last_seen),
+        # Honest about age instead of hiding the page (ADR 0010 horizon is
+        # unbuilt, and these pages draw ~40% of search impressions, mostly
+        # for building names). Rentals get a way forward from a dead advert.
+        "stale": p.get("status") != "active" or (
+            last_seen is not None and
+            datetime.now(timezone.utc) - last_seen > timedelta(days=STALE_LABEL_DAYS)),
     })
+
+
+STALE_LABEL_DAYS = 30   # > a normal gap between manual P24 crawls
+
+
+def latest_seen(rows) -> Optional[datetime]:
+    """Newest last_seen across a property's listings, as an aware
+    datetime; None if none parse."""
+    best = None
+    for r in rows or []:
+        raw = r.get("last_seen")
+        if not raw:
+            continue
+        try:
+            d = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=timezone.utc)
+        if best is None or d > best:
+            best = d
+    return best
+
+
+def _day_label(d: Optional[datetime]) -> Optional[str]:
+    return f"{d.day} {d:%b %Y}" if d else None

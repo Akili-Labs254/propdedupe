@@ -4,6 +4,8 @@
 {% block description %}Tell us what you need and we'll send you a shortlist of Nairobi rentals we've checked are really available. Free during the founding beta.{% endblock %}
 {% block head %}<link rel="canonical" href="{{ BASE_URL }}/find">{% endblock %}
 
+{% block header_cta %}{% endblock %}
+
 {% block content %}
 <section class="find">
   <h1>Find a place to rent in Nairobi</h1>
@@ -12,6 +14,8 @@
   is really available.</p>
 
   <form method="get" action="/find/results" class="find-form">
+    <input type="hidden" name="ref" value="{{ tags.ref or '' }}" data-fill-ref>
+    {% if tags.via %}<input type="hidden" name="via" value="{{ tags.via }}">{% endif %}
     <fieldset>
       <legend>Where are you right now?</legend>
       <div class="pills">
@@ -25,7 +29,7 @@
       <legend>Which areas? <span class="muted">Pick up to {{ MAX_AREAS }}, or skip if you're not sure</span></legend>
       <div class="pills">
         {% for a in areas %}
-        <label class="pill"><input type="checkbox" name="areas" value="{{ a.suburb }}"> {{ display_name(a.suburb) }}</label>
+        <label class="pill"><input type="checkbox" name="areas" value="{{ a.suburb }}"{% if a.suburb in pre.areas %} checked{% endif %}> {{ display_name(a.suburb) }}</label>
         {% endfor %}
       </div>
       <label class="other-area">Somewhere else?
@@ -40,7 +44,7 @@
       <legend>Monthly budget (KSh)</legend>
       <div class="pills">
         {% for key, b in BUDGETS.items() %}
-        <label class="pill"><input type="radio" name="budget" value="{{ key }}" {% if loop.first %}required{% endif %}> {{ b[0] }}</label>
+        <label class="pill"><input type="radio" name="budget" value="{{ key }}"{% if loop.first %} required{% endif %}{% if pre.budget == key %} checked{% endif %}> {{ b[0] }}</label>
         {% endfor %}
       </div>
     </fieldset>
@@ -49,7 +53,7 @@
       <legend>Bedrooms</legend>
       <div class="pills">
         {% for key, label in BEDS.items() %}
-        <label class="pill"><input type="radio" name="beds" value="{{ key }}" {% if key == "any" %}checked{% endif %}> {{ label }}</label>
+        <label class="pill"><input type="radio" name="beds" value="{{ key }}" {% if key == pre.beds %}checked{% endif %}> {{ label }}</label>
         {% endfor %}
       </div>
     </fieldset>
@@ -75,4 +79,16 @@
     <button type="submit" class="btn-primary">Show me matches</button>
   </form>
 </section>
+<script>
+  // Channel attribution: base.html stashed the landing ?ref= for this
+  // visit; carry it into the form if the link here didn't have one.
+  (function () {
+    var el = document.querySelector("[data-fill-ref]");
+    if (!el || el.value) return;
+    try {
+      var r = (sessionStorage.getItem("fikia_ref") || "").toLowerCase();
+      if (/^[a-z0-9][a-z0-9_-]{0,39}$/.test(r)) el.value = r;
+    } catch (err) {}
+  })();
+</script>
 {% endblock %}

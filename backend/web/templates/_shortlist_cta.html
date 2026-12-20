@@ -1,5 +1,9 @@
+{# Shortlist call-to-action. Include with, optionally set beforehand:
+     cta_link  prefilled /find URL (find_link(...)); default /find
+     cta_head  bold opener;  cta_body  one line of pitch
+   Rentals only: /find is a rental funnel, so never include on sale pages. #}
 <aside class="shortlist-cta">
-  <strong>Renting from abroad, or short on time?</strong>
-  Tell us what you need and we'll send you places we've called and confirmed.
-  <a href="/find">Get a checked shortlist →</a> <span class="muted">Free during the beta.</span>
+  <strong>{{ cta_head | default("Want it more personalised?") }}</strong>
+  {{ cta_body | default("Tell us what you need and we'll call the agents and send you places we've confirmed are really available.") }}
+  <a href="{{ cta_link | default('/find') }}">Get a checked shortlist →</a> <span class="muted">Free during the beta.</span>
 </aside>

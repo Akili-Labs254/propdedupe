@@ -22,7 +22,7 @@
 </section>
 {% endif %}
 
-{% if filters.category == "rent" %}{% include "_shortlist_cta.html" %}{% endif %}
+{% if filters.category == "rent" %}{% set cta_link = "/find?via=home" %}{% include "_shortlist_cta.html" %}{% endif %}
 
 <section class="search-box">
   <form method="get" action="/">
