@@ -22,6 +22,7 @@ from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import RedirectResponse
 
 from backend.db.client import get_client
+from backend.dedup.adjacency import normalize_suburb
 from backend.web.routes import templates
 from backend.web.segments import display_name, suburb_totals
 
@@ -73,13 +74,27 @@ CARD_FIELDS = ("id, title, slug, price, price_min, price_max, location, "
 
 def clean_criteria(where: Optional[str], areas: List[str], budget: Optional[str],
                    beds: Optional[str], must: List[str],
-                   when: Optional[str], valid_areas=None) -> Dict:
+                   when: Optional[str], other: Optional[str] = None,
+                   known=None) -> Dict:
     """Keep only values the form offers. Anything else is dropped, not
-    an error: the URL is shareable and people edit URLs."""
+    an error: the URL is shareable and people edit URLs.
+
+    `other` is the typed "somewhere else" area. If it normalises to a
+    suburb we index (`known`), it joins `areas` and filters the matches.
+    If not ("Ruiru"), it is kept as text for the manual search and does
+    not filter anything.
+    """
     areas = [a.strip().lower() for a in areas if a and a.strip()]
-    if valid_areas is not None:
-        areas = [a for a in areas if a in valid_areas]
+    other = (other or "").strip()[:60]
+    other_left = None
+    if other:
+        norm = normalize_suburb(other)
+        if known is not None and norm in known:
+            areas.append(norm)
+        else:
+            other_left = other
     return {
+        "other": other_left,
         "where": where if where in WHERE else None,
         "areas": list(dict.fromkeys(areas))[:MAX_AREAS],
         "budget": budget if budget in BUDGETS else None,
@@ -119,9 +134,10 @@ def sample_matches(db, c: Dict) -> List[dict]:
     return [p for p in candidates if p["id"] in live][:SAMPLE_SIZE]
 
 
-def _area_options(db) -> List[dict]:
+def _rent_suburbs(db) -> List[dict]:
+    """Every rent suburb with a segment page, biggest first."""
     try:
-        return suburb_totals(db, "rent")[:AREA_CHOICES]
+        return suburb_totals(db, "rent")
     except Exception:
         return []   # never 500 the form over the suburb list
 
@@ -138,8 +154,10 @@ def _results_context(c, matches, error=None, form=None):
 @router.get("/find")
 def find_form(request: Request):
     db = get_client()
+    suburbs = _rent_suburbs(db)
     return templates.TemplateResponse(request, "find.html", {
-        "areas": _area_options(db), "display_name": display_name,
+        "areas": suburbs[:AREA_CHOICES], "all_areas": suburbs,
+        "display_name": display_name,
         "WHERE": WHERE, "BUDGETS": BUDGETS, "BEDS": BEDS,
         "MUST_HAVES": MUST_HAVES, "WHEN": WHEN, "MAX_AREAS": MAX_AREAS,
     })
@@ -152,10 +170,15 @@ def find_results(request: Request,
                  budget: Optional[str] = Query(None),
                  beds: Optional[str] = Query(None),
                  must: List[str] = Query([]),
-                 when: Optional[str] = Query(None)):
+                 when: Optional[str] = Query(None),
+                 area_other: Optional[str] = Query(None)):
     db = get_client()
-    c = clean_criteria(where, areas, budget, beds, must, when)
-    matches = sample_matches(db, c)
+    known = ({r["suburb"] for r in _rent_suburbs(db)} if area_other else None)
+    c = clean_criteria(where, areas, budget, beds, must, when,
+                       other=area_other, known=known)
+    # Only an area we don't index: samples from all over Nairobi would be
+    # a lie about what they asked for. Show none and say why.
+    matches = [] if (c["other"] and not c["areas"]) else sample_matches(db, c)
     return templates.TemplateResponse(
         request, "find_results.html",
         _results_context(c, matches))
@@ -174,8 +197,12 @@ def find_request(request: Request,
                  beds: Optional[str] = Form(None),
                  must: List[str] = Form([]),
                  when: Optional[str] = Form(None),
+                 area_other: Optional[str] = Form(None),
                  shown: List[str] = Form([])):
-    c = clean_criteria(where, areas, budget, beds, must, when)
+    # The results page already moved a recognised typed area into
+    # `areas`; whatever arrives as area_other is the unrecognised rest.
+    c = clean_criteria(where, areas, budget, beds, must, when,
+                       other=area_other, known=None)
     if website.strip():
         # A bot filled the hidden field. Look successful, store nothing.
         return RedirectResponse("/find/thanks", status_code=303)
@@ -190,13 +217,15 @@ def find_request(request: Request,
         db = get_client()
         return templates.TemplateResponse(
             request, "find_results.html",
-            _results_context(c, sample_matches(db, c), error=error,
+            _results_context(c, [] if (c["other"] and not c["areas"])
+                             else sample_matches(db, c), error=error,
                              form={"phone": phone, "name": name, "email": email}),
             status_code=422)
 
     row = {
         "where_now": c["where"], "areas": c["areas"], "budget": c["budget"],
         "bedrooms": c["beds"], "must_haves": c["must"], "move_when": c["when"],
+        "other_area": c["other"],
         "name": name.strip()[:80] or None, "phone": phone[:24],
         "email": email.strip()[:120] or None, "consent": True,
         "shown_slugs": [s for s in shown if s][:SAMPLE_SIZE],

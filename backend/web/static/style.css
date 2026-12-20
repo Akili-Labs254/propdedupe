@@ -195,3 +195,5 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
 }
 .shortlist-cta a { color: var(--accent); font-weight: 600; }
 .shortlist-cta .muted { color: var(--muted); font-size: 0.85rem; }
+.other-area { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.8rem; font-size: 0.9rem; color: var(--muted); }
+.other-area input { padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 6px; font-size: 1rem; max-width: 320px; }

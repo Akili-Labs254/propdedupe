@@ -28,6 +28,12 @@
         <label class="pill"><input type="checkbox" name="areas" value="{{ a.suburb }}"> {{ display_name(a.suburb) }}</label>
         {% endfor %}
       </div>
+      <label class="other-area">Somewhere else?
+        <input type="text" name="area_other" list="area-list" maxlength="60"
+               placeholder="Type an area, e.g. Ruaka" autocomplete="off"></label>
+      <datalist id="area-list">
+        {% for a in all_areas %}<option value="{{ display_name(a.suburb) }}">{% endfor %}
+      </datalist>
     </fieldset>
 
     <fieldset>

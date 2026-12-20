@@ -12,6 +12,7 @@
     {% if c.beds != "any" %}{{ BEDS[c.beds] }} bed · {% endif %}
     {% if c.budget %}KSh {{ BUDGETS[c.budget][0] }}{% endif %}
     {% if area_labels %} · {{ area_labels | join(", ") }}{% endif %}
+    {% if c.other %} · {{ c.other }}{% endif %}
   </p>
 
   {% if matches %}
@@ -22,6 +23,10 @@
   <section class="grid">
     {% for prop in matches %}{{ property_card(prop) }}{% endfor %}
   </section>
+  {% elif c.other and not c.areas %}
+  <p class="muted">We don't cover {{ c.other }} on the site yet, so we can't show
+  matches here. We can still look for you: tell us below and we'll search it
+  by hand.</p>
   {% else %}
   <p class="muted">Nothing in the index fits all of that right now. We can still
   look for you: agents often have places that never make it online.</p>
@@ -46,6 +51,7 @@
       <input type="hidden" name="beds" value="{{ c.beds }}">
       {% for m in c.must %}<input type="hidden" name="must" value="{{ m }}">{% endfor %}
       {% if c.when %}<input type="hidden" name="when" value="{{ c.when }}">{% endif %}
+      {% if c.other %}<input type="hidden" name="area_other" value="{{ c.other }}">{% endif %}
       {% for p in matches %}<input type="hidden" name="shown" value="{{ p.slug }}">{% endfor %}
 
       <label>WhatsApp number

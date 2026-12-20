@@ -100,7 +100,7 @@ def test_find_is_not_swallowed_by_vanity_codes(client, monkeypatch):
 def test_junk_criteria_are_dropped_not_errors():
     c = find.clean_criteria("hacker", ["A", "b", "c", "d", "e", "f", "a"],
                             "free", "9", ["evil", "dsq", "dsq"], "never")
-    assert c == {"where": None, "areas": ["a", "b", "c", "d", "e"],
+    assert c == {"other": None, "where": None, "areas": ["a", "b", "c", "d", "e"],
                  "budget": None, "beds": "any", "must": ["dsq"], "when": None}
 
 
@@ -201,3 +201,47 @@ def test_rent_pages_link_to_find_and_sale_pages_dont(client, monkeypatch):
     use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)],
                          "suburb_stats": [FakeResult([])]})
     assert 'href="/find"' not in client.get("/?category=sale").text
+
+
+
+# ── "somewhere else" typed area ────────────────────────────────────────
+
+def test_typed_area_we_index_joins_the_filter():
+    c = find.clean_criteria("abroad", [], None, None, [], None,
+                            other="Off Ngong Rd", known={"ngong road", "south b"})
+    assert c["areas"] == ["ngong road"] and c["other"] is None
+
+
+def test_typed_area_we_dont_index_is_kept_for_the_manual_search():
+    c = find.clean_criteria("abroad", ["south b"], None, None, [], None,
+                            other="Ruiru", known={"south b"})
+    assert c["areas"] == ["south b"] and c["other"] == "Ruiru"
+
+
+def test_only_an_unknown_area_shows_no_samples_and_says_why(client, monkeypatch):
+    """Samples from all over Nairobi would misrepresent what they asked for."""
+    use(monkeypatch, FakeDB({
+        "suburb_stats": [[{"suburb": "south b", "property_count": 250}]],
+        "properties": [[prop(1, "Somewhere random")]],
+        "listings": [[{"property_id": 1}]],
+    }))
+    r = client.get("/find/results?where=abroad&budget=20-40&area_other=Ruiru")
+    assert r.status_code == 200
+    assert "Somewhere random" not in r.text
+    assert "don't cover Ruiru" in r.text
+    assert 'name="area_other" value="Ruiru"' in r.text
+
+
+def test_unknown_area_is_saved_with_the_request(client, monkeypatch):
+    db = use(monkeypatch, FakeDB())
+    client.post("/find/request", data=dict(VALID, area_other="Ruiru"),
+                follow_redirects=False)
+    assert db.inserted[0][1]["other_area"] == "Ruiru"
+
+
+def test_form_offers_every_suburb_as_autocomplete(client, monkeypatch):
+    rows = [{"suburb": f"suburb {i}", "property_count": 100 - i} for i in range(40)]
+    use(monkeypatch, FakeDB({"suburb_stats": [rows]}))
+    r = client.get("/find")
+    assert r.text.count('<option value="Suburb') == 40      # all, in the datalist
+    assert r.text.count('name="areas"') == find.AREA_CHOICES  # top ones as pills

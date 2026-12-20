@@ -16,6 +16,7 @@ create table if not exists public.shortlist_requests (
                  check (status in ('new', 'contacted', 'sent', 'paid', 'closed')),
     where_now    text,            -- nairobi | kenya | abroad
     areas        text[] not null default '{}',
+    other_area   text,            -- typed area we don't index (searched by hand)
     budget       text,            -- key from find.BUDGETS
     bedrooms     text,            -- any | 1 | 2 | 3 | 4 (= 4+)
     must_haves   text[] not null default '{}',
@@ -27,6 +28,9 @@ create table if not exists public.shortlist_requests (
     shown_slugs  text[] not null default '{}',   -- what the results page showed
     notes        text             -- yours: what you sent, what they said
 );
+
+-- Added after the first draft; harmless if the column already exists.
+alter table public.shortlist_requests add column if not exists other_area text;
 
 alter table public.shortlist_requests enable row level security;
 revoke all on public.shortlist_requests from anon, authenticated;
