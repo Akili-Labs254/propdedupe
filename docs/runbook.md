@@ -55,15 +55,21 @@ laptop on a home connection.
    skip it and the next run grows the database instead. `listings` is too
    big for the editor's timeout; autovacuum handles it.
 
-5. Refresh the segment-page advert counts (~30s):
+5. Refresh the precomputed page stats, one statement at a time:
 
+   ```sql
+   refresh materialized view suburb_stats;
+   ```
    ```sql
    refresh materialized view suburb_adverts;
    ```
 
-   Powers "1,100 adverts, 36% repeats" on suburb pages. Skipped, the
-   numbers stay one build behind; the page hides them if they stop
-   adding up.
+   `suburb_stats` (counts, medians, price bands) feeds every suburb page,
+   the suburb index, the sitemap and the homepage links; `suburb_adverts`
+   (~30s) feeds "1,100 adverts, 36% repeats" and the homepage trust
+   numbers. Skipped, both stay one build behind. Both were made
+   materialized on 22 Dec 2026 because recomputing them per page view
+   took 5-15 s. The web app also caches homepage aggregates for 10 min.
 
 Before step 3, check DB size (Supabase dashboard, or
 `select pg_size_pretty(pg_database_size(current_database()));`). The
@@ -132,6 +138,7 @@ python -m scripts.backfill_suburbs
 | `hash_backfill_index.sql` | partial index so the hash backfill query doesn't time out |
 | `shortlist_requests.sql` | /find shortlist requests table (RLS on, service_role only) |
 | `suburb_adverts.sql` | materialized advert/home counts per segment (refresh after each rebuild) |
+| `suburb_stats_matview.sql` | suburb_stats as a materialized view (refresh after each rebuild) |
 
 All idempotent. VACUUM statements must run as single statements (the
 editor wraps multi-statement queries in a transaction).

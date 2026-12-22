@@ -7,6 +7,7 @@ facts only, always link out to the source site, never rehost images
 """
 import math
 import os
+import time
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -339,22 +340,13 @@ def home(
     total = result.count or 0
     total_pages = max(1, math.ceil(total / PER_PAGE))
 
-    # Live trust numbers for the hero strip ("X adverts → Y real
-    # properties"). Defensive: never 500 the homepage over decoration.
-    trust = None
-    try:
-        n_listings = (db.table("listings").select("id", count="exact")
-                      .eq("status", "active").limit(1).execute()).count or 0
-        n_props = (db.table("properties").select("id", count="exact")
-                   .eq("status", "active").limit(1).execute()).count or 0
-        if n_listings and n_props and n_listings > n_props:
-            trust = {
-                "listings": n_listings,
-                "properties": n_props,
-                "merged": n_listings - n_props,
-            }
-    except Exception:
-        pass
+    # Trust numbers for the hero strip ("X adverts → Y real properties").
+    # From the suburb_adverts matview (~1,000 rows), cached: they change
+    # only when a rebuild runs. They used to be two exact counts over
+    # listings/properties on EVERY homepage view; the listings one measured
+    # 15 s on 22 Dec 2026 and made the site feel slow. Defensive: never
+    # 500 the homepage over decoration.
+    trust = cached("home:trust", lambda: _trust_numbers(db))
 
     # Crawlable path into the segment pages, for BOTH categories whatever
     # the homepage is showing. The homepage is the strongest page on the
@@ -365,17 +357,8 @@ def home(
     # people search. Defensive: never 500 the homepage over decoration.
     popular = {}
     for cat in ("rent", "sale"):
-        try:
-            popular[cat] = (db.table("suburb_stats")
-                            .select("suburb, property_count")
-                            .eq("category", cat)
-                            .eq("is_suburb_total", True)
-                            .gte("property_count", 5)
-                            .order("property_count", desc=True)
-                            .limit(POPULAR_PER_CATEGORY)
-                            .execute()).data
-        except Exception:
-            popular[cat] = []
+        popular[cat] = cached(f"home:popular:{cat}",
+                              lambda cat=cat: _popular(db, cat)) or []
 
     return templates.TemplateResponse(request, "home.html", {
         "properties": result.data,
@@ -410,6 +393,51 @@ def home(
             "sort": sort,
         },
     })
+
+
+# ── small in-process cache for slow-changing aggregates ──────────────
+# Suburb totals and trust numbers change only when a rebuild runs, but
+# were being recomputed on every page view. One Render instance, so a
+# plain dict is enough. Failures (None) are not cached, so a missing view
+# or a blip is retried on the next request instead of sticking for 10 min.
+CACHE_TTL_SECONDS = 600
+_cache: dict = {}
+
+
+def cached(key: str, fn, ttl: int = CACHE_TTL_SECONDS):
+    now = time.monotonic()
+    hit = _cache.get(key)
+    if hit and now - hit[0] < ttl:
+        return hit[1]
+    try:
+        value = fn()
+    except Exception:
+        value = None
+    if value is not None:
+        _cache[key] = (now, value)
+    return value
+
+
+def _trust_numbers(db) -> Optional[dict]:
+    rows = (db.table("suburb_adverts").select("adverts, homes")
+            .eq("is_suburb_total", True).execute()).data
+    n_listings = sum(r.get("adverts") or 0 for r in rows)
+    n_props = sum(r.get("homes") or 0 for r in rows)
+    if n_listings and n_props and n_listings > n_props:
+        return {"listings": n_listings, "properties": n_props,
+                "merged": n_listings - n_props}
+    return None
+
+
+def _popular(db, category: str) -> list:
+    return (db.table("suburb_stats")
+            .select("suburb, property_count")
+            .eq("category", category)
+            .eq("is_suburb_total", True)
+            .gte("property_count", 5)
+            .order("property_count", desc=True)
+            .limit(POPULAR_PER_CATEGORY)
+            .execute()).data
 
 
 @router.get("/property/{slug}")

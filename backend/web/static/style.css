@@ -248,3 +248,5 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
 .report-stats span { color: var(--muted); font-size: 0.9rem; }
 .report p { line-height: 1.65; }
 .report .method li { margin: 0.5rem 0; line-height: 1.55; }
+
+.pill-disabled { opacity: 0.45; cursor: not-allowed; }

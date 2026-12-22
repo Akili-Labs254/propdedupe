@@ -1019,3 +1019,46 @@ def test_ksh_short():
     assert format_ksh_short(1250000) == "KSh 1.25M"
     assert format_ksh_short(22000000) == "KSh 22M"
     assert format_ksh_short(None) == ""
+
+
+
+# ── homepage aggregates: cheap and cached ───────────────────────────
+
+def test_trust_numbers_come_from_the_matview_not_a_listings_count(client, monkeypatch):
+    """Two exact counts over listings/properties ran on every homepage view
+    (15 s measured). The hero now sums the suburb_adverts matview."""
+    db = use_db(monkeypatch, {
+        "properties": [FakeResult([PROP], count=1)],
+        "suburb_adverts": [FakeResult([{"adverts": 1000, "homes": 600},
+                                       {"adverts": 500, "homes": 400}])],
+    })
+    body = client.get("/").text
+    assert "1,500 live adverts" in body
+    assert "merge the 500" in body and "1,000 real properties" in body
+    assert "listings" not in db._responses     # no listings query queued or made
+
+
+def test_homepage_aggregates_are_cached_between_requests(client, monkeypatch):
+    use_db(monkeypatch, {
+        "properties": [FakeResult([PROP], count=1), FakeResult([PROP], count=1)],
+        "suburb_adverts": [FakeResult([{"adverts": 1000, "homes": 600}])],
+        "suburb_stats": [FakeResult([{"suburb": "langata", "property_count": 704}]),
+                         FakeResult([{"suburb": "karen", "property_count": 300}])],
+    })
+    first = client.get("/").text
+    second = client.get("/").text        # aggregate queues are empty now
+    for body in (first, second):
+        assert "Apartments for rent in Langata" in body
+        assert "1,000 live adverts" in body
+
+
+def test_a_failed_aggregate_is_not_cached(client, monkeypatch):
+    from backend.web import routes
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        raise RuntimeError("blip")
+    assert routes.cached("k", flaky) is None
+    assert routes.cached("k", flaky) is None
+    assert len(calls) == 2

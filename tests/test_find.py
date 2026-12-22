@@ -401,9 +401,19 @@ def test_inactive_property_is_marked_stale(client, monkeypatch):
 def test_homepage_hero_button_replaces_header_button(client, monkeypatch):
     """With the hero showing, one button at the top, not two."""
     from tests.test_web import FakeResult, PROP, use_db
-    use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1),
-                                        FakeResult([], count=41271)],
-                         "listings": [FakeResult([], count=74597)]})
+    use_db(monkeypatch, {"properties": [FakeResult([PROP], count=1)],
+                         "suburb_adverts": [FakeResult([
+                             {"adverts": 74597, "homes": 41271}])]})
     body = client.get("/").text
     assert 'href="/find?via=hero"' in body
     assert 'class="header-cta"' not in body
+
+
+
+def test_form_enforces_the_area_cap_in_the_browser(client, monkeypatch):
+    """The page says "pick up to 5"; it must stop a sixth, not just drop
+    it on the server."""
+    use(monkeypatch, FakeDB({"suburb_stats": SUBURBS}))
+    body = client.get("/find").text
+    assert "var max = 5;" in body
+    assert "b.disabled = full && !b.checked" in body
