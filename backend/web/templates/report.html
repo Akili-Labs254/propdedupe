@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}{{ r.title }} | Fikia report, {{ r.published }}{% endblock %}
+{% block description %}{{ "{:,}".format(s.rent_adverts) }} Nairobi rental adverts add up to {{ "{:,}".format(s.rent_listings) }} actual listings: {{ s.rent_repeat_pct }}% repeat one already counted. Repeats and 2-bedroom rents by suburb.{% endblock %}
+
+{% block og %}
+<meta property="og:title" content="{{ r.title }}">
+<meta property="og:description" content="{{ "{:,}".format(s.rent_adverts) }} rental adverts, {{ "{:,}".format(s.rent_listings) }} actual listings. Repeats and 2-bed rents by Nairobi suburb.">
+<meta property="og:image" content="{{ BASE_URL }}/static/og-card.png">
+{% endblock %}
+
+{% block head %}
+<link rel="canonical" href="{{ BASE_URL }}/reports/{{ r.slug }}">
+{% endblock %}
+
+{% block content %}
+{% macro sub(name) %}{{ display_name(name) }}{% endmacro %}
+<article class="report">
+  <p class="muted">Fikia data report · {{ r.published }}</p>
+  <h1>{{ r.title }}</h1>
+  <p class="intro">{{ r.subtitle }}</p>
+
+  <section class="report-stats">
+    <div><strong>{{ "{:,}".format(s.rent_adverts) }}</strong><span>rental adverts</span></div>
+    <div><strong>{{ "{:,}".format(s.rent_listings) }}</strong><span>actual rental listings</span></div>
+    <div><strong>{{ s.rent_repeat_pct }}%</strong><span>of rental adverts repeat a listing</span></div>
+  </section>
+
+  <p>We collected Nairobi property adverts from BuyRentKenya and Property24 and
+  matched the ones that are the same listing: the same photos, bedrooms, bathrooms,
+  size and price, posted again by the same agent, posted by several agents, or
+  advertised on both sites. Across all {{ "{:,}".format(s.adverts) }} adverts there
+  are {{ "{:,}".format(s.listings) }} distinct listings. Rentals are far worse than
+  sales: {{ s.rent_repeat_pct }}% of rental adverts repeat a listing already counted,
+  against {{ s.sale_repeat_pct }}% for homes for sale.</p>
+
+  <h2>Where the repeats are worst</h2>
+  <p>Rentals in suburbs with at least 200 listings, most repeated first.</p>
+  <table class="facts-table report-table">
+    <thead><tr><th scope="col">Suburb</th><th scope="col">Adverts</th><th scope="col">Listings</th>
+      <th scope="col">Repeats</th><th scope="col">Median rent</th></tr></thead>
+    <tbody>
+    {% for row in r.repeats_by_suburb %}
+      <tr>
+        <th scope="row"><a href="/apartments-for-rent/{{ row.suburb | suburb_slug }}">{{ sub(row.suburb) }}</a></th>
+        <td>{{ "{:,}".format(row.adverts) }}</td>
+        <td>{{ "{:,}".format(row.listings) }}</td>
+        <td>{{ row.repeat_pct }}%</td>
+        <td>{{ row.median | ksh_short }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set top = r.repeats_by_suburb[0] %}
+  <p>In {{ sub(top.suburb) }}, {{ "{:,}".format(top.adverts) }} rental adverts come down to
+  {{ "{:,}".format(top.listings) }} listings: on average each place is advertised
+  {{ top.per_listing }} times. Anyone searching there scrolls past the same flats again and again.</p>
+
+  <h2>What a 2-bedroom costs, suburb by suburb</h2>
+  <p>Median monthly asking rent for 2-bedroom places, in suburbs with at least 50 listings, cheapest first.</p>
+  <table class="facts-table report-table">
+    <thead><tr><th scope="col">Suburb</th><th scope="col">Median a month</th><th scope="col">Listings</th></tr></thead>
+    <tbody>
+    {% for row in r.two_bed %}
+      <tr>
+        <th scope="row"><a href="/apartments-for-rent/{{ row.suburb | suburb_slug }}/2-bedroom">{{ sub(row.suburb) }}</a></th>
+        <td>{{ row.median | price }}</td>
+        <td>{{ "{:,}".format(row.n) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set cheap = r.two_bed[0] %}{% set dear = r.two_bed[-1] %}
+  <p>The same size of flat ranges from {{ cheap.median | ksh_short }} a month in {{ sub(cheap.suburb) }}
+  to {{ dear.median | ksh_short }} in {{ sub(dear.suburb) }}.</p>
+
+  <h2>How we counted, and the limits</h2>
+  <ul class="method">
+    <li><strong>Asking prices, not agreed rents.</strong> Every price is what an advert asks. Medians, never averages.</li>
+    <li><strong>What counts as a repeat.</strong> An advert that matches a listing already counted: the same agent reposting it, several agents advertising it, or the same place on both sites ({{ "{:,}".format(s.on_both_sites) }} listings appear on both). Within one site, two identical units in the same block with the same photos can't be told apart from one flat posted twice; to a renter, both look like the same listing twice.</li>
+    <li><strong>Dates.</strong> Property24 adverts were last checked on {{ s.p24_checked }}. BuyRentKenya has blocked automated collection since {{ s.brk_frozen }}, so its adverts are as of that date.</li>
+    <li><strong>Coverage.</strong> Property24 has more rental pages than we collect each time, so rental figures are a large sample rather than a complete count. Sales are collected in full.</li>
+    <li><strong>Who uses these portals.</strong> Listing sites lean towards mid- and upper-market homes, so these medians are higher than the typical rent across all of Nairobi.</li>
+  </ul>
+
+  <h2>Using these numbers</h2>
+  <p>You're welcome to quote or republish them. Please credit Fikia and link to this page.
+  The figures here are fixed as of {{ r.published }}; the suburb pages linked above show the current numbers.</p>
+
+  {% set cta_link = "/find?via=report" %}
+  {% set cta_head = "Looking for a place yourself?" %}
+  {% include "_shortlist_cta.html" %}
+</article>
+{% endblock %}

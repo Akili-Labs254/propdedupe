@@ -380,6 +380,8 @@ def rent_suburb_beds(request: Request, suburb: str, beds_segment: str,
 def sitemap():
     db = get_client()
     urls = [f"{BASE_URL}/"]
+    from backend.web.reports import report_slugs   # late: avoids a cycle
+    urls += [f"{BASE_URL}/reports/{slug}" for slug in report_slugs()]
 
     for category, cfg in CATEGORIES.items():
         totals = suburb_totals(db, category)
