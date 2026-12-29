@@ -16,6 +16,25 @@
   {% endblock %}
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   {% block head %}{% endblock %}
+  {% block ads_tag %}{% if ADS %}
+  {# Google Ads tag: ties a shortlist request back to the ad click. On
+     every page because visitors land on a suburb page and convert later.
+     Ad cookies are off by default for EEA/UK/Swiss visitors, where they
+     need opt-in consent we don't ask for. #}
+  <script async src="https://www.googletagmanager.com/gtm.js?id={{ ADS.id }}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('consent', 'default', {
+      ad_storage: 'denied', ad_user_data: 'denied',
+      ad_personalization: 'denied', analytics_storage: 'denied',
+      region: ['AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR',
+               'HU','IE','IT','LV','LT','LU','MT','NL','PL','PT','RO','SK',
+               'SI','ES','SE','IS','LI','NO','GB','CH']
+    });
+    gtag('js', new Date());
+  </script>
+  {% endif %}{% endblock %}
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -32,6 +51,8 @@
   <footer class="site-footer">
     <p>Fikia is a search index. Listings belong to their source
     sites — we link you to the original advert to enquire.</p>
+    {% if ADS %}<p>We use Google Ads cookies to see which ads bring people
+    here. We don't send Google your name, number or email.</p>{% endif %}
   </footer>
 
   {% block analytics %}

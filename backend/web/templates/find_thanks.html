@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 
 {% block title %}Got it | Fikia{% endblock %}
-{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block head %}<meta name="robots" content="noindex">
+{# GoatCounter counts the canonical path, so ?r= doesn't split the funnel #}
+<link rel="canonical" href="{{ BASE_URL }}/find/thanks">{% endblock %}
 
 {% block header_cta %}{% endblock %}
 
@@ -13,4 +15,14 @@
   tell us when we get in touch.</p>
   <p><a href="/?category=rent">Keep browsing rentals →</a></p>
 </section>
+{% if ADS and request_token %}
+<script>
+  // transaction_id: Google ignores a repeat, so a page reload isn't a
+  // second conversion.
+  gtag('event', 'conversion', {
+    'send_to': {{ ADS.send_to | tojson }},
+    'transaction_id': {{ request_token | tojson }}
+  });
+</script>
+{% endif %}
 {% endblock %}

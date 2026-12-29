@@ -26,6 +26,18 @@ templates = Jinja2Templates(directory="backend/web/templates")
 templates.env.globals["BASE_URL"] = \
     os.getenv("SITE_BASE_URL", "http://localhost:8000").rstrip("/")
 
+
+def parse_ads_conversion(raw: Optional[str]) -> Optional[dict]:
+    """GOOGLE_ADS_CONVERSION is the send_to value from Google Ads:
+    "AW-123456789/AbC-dEf". Unset or malformed -> None, and no Google
+    script is rendered anywhere (so never locally or in tests)."""
+    m = re.match(r"^(AW-\d+)/([\w-]+)$", (raw or "").strip())
+    return {"id": m.group(1), "send_to": m.group(0)} if m else None
+
+
+templates.env.globals["ADS"] = \
+    parse_ads_conversion(os.getenv("GOOGLE_ADS_CONVERSION"))
+
 PER_PAGE = 24
 POPULAR_PER_CATEGORY = 16   # homepage "popular searches" links per category
 SOURCE_NAMES = {1: "BuyRentKenya", 2: "Property24"}

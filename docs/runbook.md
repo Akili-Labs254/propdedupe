@@ -260,3 +260,9 @@ active BRK listings, because BRK hadn't been scraped since 2 Sep.
   (`check_field_coverage`, added after the 24 Nov image incident). There
   is still no run-level fill-rate report, and BRK has no equivalent.
 - ADR 0009 (collapse development listings) is decided but not built.
+
+## Google Ads conversion tracking
+
+Set `GOOGLE_ADS_CONVERSION` in Render to the `send_to` value from Google
+Ads (`AW-.../label`). Unset or malformed, no Google script is rendered.
+The conversion fires on `/find/thanks` only after a stored request.

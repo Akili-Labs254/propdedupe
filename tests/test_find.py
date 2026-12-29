@@ -139,7 +139,7 @@ def test_samples_are_capped(monkeypatch):
 def test_valid_request_is_stored_and_redirects(client, monkeypatch):
     db = use(monkeypatch, FakeDB())
     r = client.post("/find/request", data=VALID, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/find/thanks"
+    assert r.status_code == 303 and r.headers["location"].startswith("/find/thanks?r=")
     (table, row), = db.inserted
     assert table == "shortlist_requests"
     assert row["phone"] == "0712 345 678"

@@ -15,6 +15,7 @@ the shortlist_requests table, which anon cannot read (RLS, no policies).
 The criteria travel in the results URL, which holds nothing personal.
 """
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
@@ -349,9 +350,15 @@ def find_request(request: Request,
         for k in tags:
             row.pop(k)
         db.table("shortlist_requests").insert(row).execute()
-    return RedirectResponse("/find/thanks", status_code=303)
+    # The random token marks a request that was really stored: only then
+    # does the thanks page report an ad conversion (not for honeypot bots
+    # or someone opening /find/thanks directly).
+    return RedirectResponse(f"/find/thanks?r={uuid.uuid4().hex}",
+                            status_code=303)
 
 
 @router.get("/find/thanks")
-def find_thanks(request: Request):
-    return templates.TemplateResponse(request, "find_thanks.html", {})
+def find_thanks(request: Request, r: Optional[str] = Query(None)):
+    token = r if re.match(r"^[0-9a-f]{32}$", r or "") else None
+    return templates.TemplateResponse(request, "find_thanks.html",
+                                      {"request_token": token})
