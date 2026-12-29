@@ -66,7 +66,28 @@ CANDIDATES = 40            # pulled, then filtered to recently checked ones
 # ADR 0010: a listing nobody has re-checked in 90 days isn't shown as
 # live. The funnel sells "checked", so its samples must hold to that.
 HORIZON_DAYS = 90
-PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{7,18}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$")
+
+
+def normalize_phone(raw: Optional[str]) -> Optional[str]:
+    """A number WhatsApp can open, as +<country><number>, or None.
+
+    The whole product is a WhatsApp message, so a number we can't reach is
+    a lost customer. Kenyan mobiles are accepted however people write them
+    (0712..., 712..., 254712..., +254 0712...). Anything else needs its
+    country code: a UK 07700 900123 can't be told from a mistyped Kenyan
+    number.
+    """
+    s = re.sub(r"[\s\-().]", "", raw or "")
+    if s.startswith("00"):
+        s = "+" + s[2:]
+    ke = re.match(r"^(?:\+?2540?|0)?([17]\d{8})$", s, re.ASCII)
+    if ke:
+        return "+254" + ke.group(1)
+    if s.startswith("+254"):
+        return None        # Kenyan code, but not a valid mobile
+    return s if re.match(r"^\+[1-9]\d{7,14}$", s, re.ASCII) else None
+
 # Two tags travel form -> results -> request and are stored with it:
 #   ref  the CHANNEL that brought the visitor ("fb-kilimani", "tiktok"),
 #        from the landing URL. base.html stashes it in sessionStorage on
@@ -224,8 +245,14 @@ def _tags(ref: Optional[str], via: Optional[str]) -> Dict[str, str]:
     return {k: v for k, v in out.items() if v}
 
 
-def _results_context(c, matches, error=None, form=None, tags=None):
+def _results_context(c, matches, error=None, form=None, tags=None,
+                     ask=False, beds_picked=None):
+    """`ask`: the visitor skipped /find (an ad link names only the area), so
+    the contact form must collect bedrooms and budget itself. Without them
+    there is nothing to call an agent about. `beds_picked` is their actual
+    choice, None until they make one: c["beds"] turns missing into "any"."""
     return {
+        "ask": ask, "beds_picked": beds_picked,
         "c": c, "matches": matches, "error": error, "form": form or {},
         "tags": tags or {}, "change_link": _change_link(c, tags),
         "BUDGETS": BUDGETS, "BEDS": BEDS,
@@ -282,7 +309,9 @@ def find_results(request: Request,
     matches = [] if (c["other"] and not c["areas"]) else sample_matches(db, c)
     return templates.TemplateResponse(
         request, "find_results.html",
-        _results_context(c, matches, tags=_tags(ref, via)))
+        _results_context(c, matches, tags=_tags(ref, via),
+                         ask=not c["budget"],
+                         beds_picked=beds if beds in BEDS else None))
 
 
 @router.post("/find/request")
@@ -301,6 +330,7 @@ def find_request(request: Request,
                  area_other: Optional[str] = Form(None),
                  ref: Optional[str] = Form(None),
                  via: Optional[str] = Form(None),
+                 ask: Optional[str] = Form(None),  # came from the ad version
                  shown: List[str] = Form([])):
     # The results page already moved a recognised typed area into
     # `areas`; whatever arrives as area_other is the unrecognised rest.
@@ -310,12 +340,18 @@ def find_request(request: Request,
         # A bot filled the hidden field. Look successful, store nothing.
         return RedirectResponse("/find/thanks", status_code=303)
 
-    phone = phone.strip()
+    phone, email = phone.strip(), email.strip()
+    number = normalize_phone(phone)
     error = None
-    if not PHONE_RE.match(phone):
-        error = "Please enter a WhatsApp number we can reach, e.g. 0712 345 678 or +44 7700 900123."
+    if not number:
+        error = ("Please check your WhatsApp number, e.g. 0712 345 678. "
+                 "If it isn't Kenyan, start with the country code, e.g. +44 7700 900123.")
+    elif email and not EMAIL_RE.match(email):
+        error = "That email doesn't look right. Fix it or leave it empty."
     elif not consent:
         error = "Please tick the box so we can contact you about your shortlist."
+    elif ask and not (c["budget"] and beds in BEDS):
+        error = "Please pick your bedrooms and budget so we know what to look for."
     if error:
         db = get_client()
         return templates.TemplateResponse(
@@ -323,14 +359,15 @@ def find_request(request: Request,
             _results_context(c, [] if (c["other"] and not c["areas"])
                              else sample_matches(db, c), error=error,
                              form={"phone": phone, "name": name, "email": email},
-                             tags=_tags(ref, via)),
+                             tags=_tags(ref, via), ask=bool(ask),
+                             beds_picked=beds if beds in BEDS else None),
             status_code=422)
 
     row = {
         "where_now": c["where"], "areas": c["areas"], "budget": c["budget"],
         "bedrooms": c["beds"], "must_haves": c["must"], "move_when": c["when"],
         "other_area": c["other"],
-        "name": name.strip()[:80] or None, "phone": phone[:24],
+        "name": name.strip()[:80] or None, "phone": number,
         "email": email.strip()[:120] or None, "consent": True,
         "shown_slugs": [s for s in shown if s][:SAMPLE_SIZE],
     }

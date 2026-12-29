@@ -1,40 +1,24 @@
 {% extends "base.html" %}
 {% from "_macros.html" import property_card %}
 
-{% block title %}Your matches | Fikia{% endblock %}
+{# Two ways in. From /find, the questions are answered: show matches, then
+   the offer. Straight from an ad (`ask`: no budget in the URL), the visitor
+   came for the shortlist and we know only the area, so the form leads and
+   asks for bedrooms and budget too. A form error also puts the form first:
+   under six cards, nobody on a phone would see it. #}
+{% block title %}{% if ask %}Rentals in {{ area_labels | join(", ") or "Nairobi" }}, checked for you{% else %}Your matches{% endif %} | Fikia{% endblock %}
 {% block head %}<meta name="robots" content="noindex,follow">{% endblock %}
 
 {% block header_cta %}{% endblock %}
 
 {% block content %}
-<section class="find">
-  <p class="crumbs"><a href="{{ change_link }}">← Change answers</a></p>
-  <h1>{% if matches %}Some live matches{% else %}No live matches yet{% endif %}</h1>
-  <p class="intro">
-    {% if c.beds != "any" %}{{ BEDS[c.beds] }} bed · {% endif %}
-    {% if c.budget %}KSh {{ BUDGETS[c.budget][0] }}{% endif %}
-    {% if area_labels %} · {{ area_labels | join(", ") }}{% endif %}
-    {% if c.other %} · {{ c.other }}{% endif %}
-  </p>
+{% set place = area_labels | join(", ") or c.other or "Nairobi" %}
 
-  {% if matches %}
-  <p class="muted">Listings from across the sites, duplicates merged, each one
-  still on its source site when we last checked. Adverts can still go quickly,
-  which is why we call before we send anything.
-  <a href="#shortlist">Get them checked for you ↓</a></p>
-  <section class="grid">
-    {% for prop in matches %}{{ property_card(prop) }}{% endfor %}
-  </section>
-  {% elif c.other and not c.areas %}
-  <p class="muted">We don't cover {{ c.other }} on the site yet, so we can't show
-  matches here. We can still look for you: tell us below and we'll search it
-  by hand.</p>
-  {% else %}
-  <p class="muted">Nothing in the index fits all of that right now. We can still
-  look for you: agents often have places that never make it online.</p>
-  {% endif %}
-
+{% set offer %}
   <section class="offer" id="shortlist">
+    {% if ask %}
+    <h2>What are you looking for?</h2>
+    {% else %}
     <h2>Want a checked shortlist?</h2>
     <p>We'll call the agents, confirm what's really available at that price
     {%- if must_labels %} and with {{ must_labels | join(", ") }}{% endif %},
@@ -43,14 +27,35 @@
     <p class="beta"><strong>Founding beta:</strong> free for our first users. After
     that it's KSh 1,000 in Kenya or $10 from abroad, and you only pay if the
     shortlist helped.</p>
+    {% endif %}
 
     {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
 
     <form method="post" action="/find/request" class="find-contact">
       {% if c.where %}<input type="hidden" name="where" value="{{ c.where }}">{% endif %}
       {% for a in c.areas %}<input type="hidden" name="areas" value="{{ a }}">{% endfor %}
+      {% if ask %}
+      <input type="hidden" name="ask" value="1">
+      <fieldset>
+        <legend>Bedrooms</legend>
+        <div class="pills">
+          {% for key, label in BEDS.items() %}
+          <label class="pill"><input type="radio" name="beds" value="{{ key }}" required{% if beds_picked == key %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Monthly budget (KSh)</legend>
+        <div class="pills">
+          {% for key, b in BUDGETS.items() %}
+          <label class="pill"><input type="radio" name="budget" value="{{ key }}" required{% if c.budget == key %} checked{% endif %}> {{ b[0] }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% else %}
       {% if c.budget %}<input type="hidden" name="budget" value="{{ c.budget }}">{% endif %}
       <input type="hidden" name="beds" value="{{ c.beds }}">
+      {% endif %}
       {% for m in c.must %}<input type="hidden" name="must" value="{{ m }}">{% endfor %}
       {% if c.when %}<input type="hidden" name="when" value="{{ c.when }}">{% endif %}
       {% if c.other %}<input type="hidden" name="area_other" value="{{ c.other }}">{% endif %}
@@ -59,21 +64,75 @@
       {% if tags.via %}<input type="hidden" name="via" value="{{ tags.via }}">{% endif %}
 
       <label>WhatsApp number
-        <input type="tel" name="phone" required autocomplete="tel"
-               placeholder="0712 345 678 or +44 7700 900123" value="{{ form.phone }}"></label>
+        <input type="tel" name="phone" required autocomplete="tel" maxlength="24"
+               pattern="\+?[0-9 \-\.\(\)]{9,23}"
+               title="A phone number, e.g. 0712 345 678 or +44 7700 900123"
+               placeholder="0712 345 678" value="{{ form.phone }}">
+        <span class="muted">Not Kenyan? Start with the country code, e.g. +44</span></label>
       <label><span>Your name <span class="muted">(optional)</span></span>
-        <input type="text" name="name" autocomplete="name" value="{{ form.name }}"></label>
+        <input type="text" name="name" autocomplete="name" maxlength="80" value="{{ form.name }}"></label>
+      {% if not ask %}
       <label><span>Email <span class="muted">(optional)</span></span>
-        <input type="email" name="email" autocomplete="email" value="{{ form.email }}"></label>
+        <input type="email" name="email" autocomplete="email" maxlength="120" value="{{ form.email }}"></label>
+      {% endif %}
       <label class="hp" aria-hidden="true">Leave this empty
         <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
       <label class="consent">
         <input type="checkbox" name="consent" value="yes" required>
-        Fikia can contact me on WhatsApp about my shortlist. We keep your details
-        only to do that, for up to 6 months, and never share them. Ask us on
-        WhatsApp to delete them any time.</label>
+        <span>Fikia can WhatsApp me about my shortlist. We keep your details for
+        up to 6 months, only for this, and never share them. Ask us on WhatsApp
+        to delete them any time.</span></label>
       <button type="submit" class="btn-primary">Get my shortlist</button>
+      {% if ask %}
+      <p class="muted">Free for our first users. After that it's KSh 1,000 in
+      Kenya or $10 from abroad, and you only pay if the shortlist helped.</p>
+      {% endif %}
     </form>
   </section>
+{% endset %}
+
+<section class="find">
+  {% if ask %}
+  <h1>Renting in {{ place }}? We'll call the agents for you.</h1>
+  <p class="intro">We find out what's really available at your price and
+  WhatsApp you a shortlist within 48 hours. Free for our first users, and we
+  don't work for any landlord.</p>
+  {% else %}
+  <p class="crumbs"><a href="{{ change_link }}">← Change answers</a></p>
+  <h1>{% if matches %}Some live matches{% else %}No live matches yet{% endif %}</h1>
+  <p class="intro">
+    {% if c.beds != "any" %}{{ BEDS[c.beds] }} bed · {% endif %}
+    {% if c.budget %}KSh {{ BUDGETS[c.budget][0] }}{% endif %}
+    {% if area_labels %} · {{ area_labels | join(", ") }}{% endif %}
+    {% if c.other %} · {{ c.other }}{% endif %}
+  </p>
+  {% endif %}
+
+  {% if ask or error %}{{ offer }}{% endif %}
+
+  {% if matches %}
+  {% if ask %}<h2>Recent listings in {{ place }}</h2>{% endif %}
+  <p class="muted">Listings from across the sites, duplicates merged, each one
+  still on its source site when we last checked. Adverts can still go quickly,
+  which is why we call before we send anything.</p>
+  {% if not (ask or error) %}
+  <p><a class="btn-primary" href="#shortlist">Get them checked for me ↓</a></p>
+  {% endif %}
+  <section class="grid">
+    {% for prop in matches %}{{ property_card(prop) }}{% endfor %}
+  </section>
+  {% if ask %}
+  <p><a class="btn-primary" href="#shortlist">Get my shortlist ↑</a></p>
+  {% endif %}
+  {% elif c.other and not c.areas %}
+  <p class="muted">We don't cover {{ c.other }} on the site yet, so we can't show
+  matches here. We can still look for you: tell us your details and we'll
+  search it by hand.</p>
+  {% elif not ask %}
+  <p class="muted">Nothing in the index fits all of that right now. We can still
+  look for you: agents often have places that never make it online.</p>
+  {% endif %}
+
+  {% if not (ask or error) %}{{ offer }}{% endif %}
 </section>
 {% endblock %}

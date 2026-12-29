@@ -108,7 +108,7 @@ def test_results_page_tolerates_a_hand_edited_url(client, monkeypatch):
     use(monkeypatch, FakeDB())
     r = client.get("/find/results?where=x&budget=y&beds=99&must=z")
     assert r.status_code == 200
-    assert "No live matches yet" in r.text
+    assert "Renting in Nairobi?" in r.text      # no usable budget: ask for it
 
 
 # ── samples hold to the 90-day rule (ADR 0010) ─────────────────────────
@@ -142,7 +142,7 @@ def test_valid_request_is_stored_and_redirects(client, monkeypatch):
     assert r.status_code == 303 and r.headers["location"].startswith("/find/thanks?r=")
     (table, row), = db.inserted
     assert table == "shortlist_requests"
-    assert row["phone"] == "0712 345 678"
+    assert row["phone"] == "+254712345678"
     assert row["consent"] is True
     assert row["areas"] == ["south b"] and row["must_haves"] == ["parking"]
     assert row["where_now"] == "abroad" and row["shown_slugs"] == ["slug-1"]
@@ -183,7 +183,7 @@ def test_international_numbers_are_accepted(client, monkeypatch):
     db = use(monkeypatch, FakeDB())
     client.post("/find/request", data=dict(VALID, phone="+44 7700 900123"),
                 follow_redirects=False)
-    assert db.inserted[0][1]["phone"] == "+44 7700 900123"
+    assert db.inserted[0][1]["phone"] == "+447700900123"
 
 
 def test_thanks_page(client):
@@ -417,3 +417,70 @@ def test_form_enforces_the_area_cap_in_the_browser(client, monkeypatch):
     body = client.get("/find").text
     assert "var max = 5;" in body
     assert "b.disabled = full && !b.checked" in body
+
+
+# ── contact validation ─────────────────────────────────────────────────
+
+@pytest.mark.parametrize("raw,want", [
+    ("0712 345 678", "+254712345678"), ("0112345678", "+254112345678"),
+    ("712345678", "+254712345678"), ("254712345678", "+254712345678"),
+    ("+254 0712-345-678", "+254712345678"), ("+44 7700 900123", "+447700900123"),
+    ("0044 7700 900123", "+447700900123"), ("+1 (415) 555-0100", "+14155550100"),
+    ("TEST", None), ("", None), ("0712 345 67", None), ("0712 345 6789", None),
+    ("07700 900123", None), ("+254 20 123 4567", None), ("0000000000", None),
+])
+def test_normalize_phone(raw, want):
+    assert find.normalize_phone(raw) == want
+
+
+def test_bad_email_is_refused_and_empty_is_fine(client, monkeypatch):
+    db = use(monkeypatch, FakeDB())
+    for bad in ("TEST", "a@b", "a b@c.com"):
+        r = client.post("/find/request", data=dict(VALID, email=bad))
+        assert r.status_code == 422 and "leave it empty" in r.text
+    assert not db.inserted
+    client.post("/find/request", data=dict(VALID, email=""), follow_redirects=False)
+    assert len(db.inserted) == 1
+
+
+# ── straight from an ad: only the area is known ────────────────────────
+
+def test_ad_landing_puts_the_form_first_and_asks_beds_and_budget(client, monkeypatch):
+    use(monkeypatch, FakeDB({"properties": [[prop(1, "Checked flat")]],
+                             "listings": [[{"property_id": 1}]]}))
+    body = client.get("/find/results?areas=langata&ref=gads-langata").text
+    assert "Renting in Langata?" in body
+    assert body.index('id="shortlist"') < body.index("Checked flat")
+    assert body.count('type="radio" name="budget"') == len(find.BUDGETS)
+    assert body.count('type="radio" name="beds"') == len(find.BEDS)
+    assert "required checked" not in body   # nothing chosen for them
+    assert 'name="ref" value="gads-langata"' in body
+
+
+def test_answered_questions_keep_matches_first(client, monkeypatch):
+    use(monkeypatch, FakeDB({"properties": [[prop(1, "Checked flat")]],
+                             "listings": [[{"property_id": 1}]]}))
+    body = client.get("/find/results?areas=south+b&budget=40-70&beds=2").text
+    assert body.index("Checked flat") < body.index('id="shortlist"')
+    assert 'type="radio"' not in body
+    assert '<input type="hidden" name="budget" value="40-70">' in body
+
+
+def test_ad_request_needs_beds_and_budget_and_keeps_the_choice(client, monkeypatch):
+    db = use(monkeypatch, FakeDB())
+    data = {"phone": "0712345678", "consent": "yes", "areas": ["langata"], "ask": "1"}
+    r = client.post("/find/request", data=dict(data, beds="2"))
+    assert r.status_code == 422 and db.inserted == []
+    assert 'name="beds" value="2" required checked' in r.text
+    r = client.post("/find/request", data=dict(data, beds="2", budget="40-70"),
+                    follow_redirects=False)
+    assert r.status_code == 303
+    row = db.inserted[0][1]
+    assert (row["bedrooms"], row["budget"], row["areas"]) == ("2", "40-70", ["langata"])
+
+
+def test_form_error_is_shown_above_the_listings(client, monkeypatch):
+    use(monkeypatch, FakeDB({"properties": [[prop(1, "Checked flat")]],
+                             "listings": [[{"property_id": 1}]]}))
+    body = client.post("/find/request", data=dict(VALID, phone="12")).text
+    assert body.index("form-error") < body.index("Checked flat")

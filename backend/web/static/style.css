@@ -188,6 +188,12 @@ main { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
 }
 .find-contact .consent { flex-direction: row; align-items: flex-start; gap: 0.5rem; color: var(--muted); font-size: 0.85rem; }
 .find-contact .hp { position: absolute; left: -9999px; }
+.find-contact fieldset { margin: 0; min-width: 0; }
+.find-contact .pill { flex-direction: row; font-size: 0.95rem; }
+.find a.btn-primary { display: inline-block; text-decoration: none; }
+@media (max-width: 560px) {
+  .find .btn-primary { width: 100%; text-align: center; box-sizing: border-box; }
+}
 .form-error { background: #fdecea; color: #b3372f; padding: 0.6rem 0.8rem; border-radius: 6px; }
 .shortlist-cta {
   margin: 1rem 0; padding: 0.8rem 1rem; background: #e6f4f1;
