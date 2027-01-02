@@ -5,6 +5,7 @@ untouched; these routes serve buyers. Legal-by-design rules apply here:
 facts only, always link out to the source site, never rehost images
 (image URLs are hotlinked with a graceful fallback).
 """
+import hashlib
 import math
 import os
 import time
@@ -37,6 +38,13 @@ def parse_ads_conversion(raw: Optional[str]) -> Optional[dict]:
 
 templates.env.globals["ADS"] = \
     parse_ads_conversion(os.getenv("GOOGLE_ADS_CONVERSION"))
+
+# The stylesheet's URL changes whenever its content does. Without this,
+# returning visitors kept their cached copy after a deploy and saw new
+# HTML with old CSS (2 Jan 2027: a button with invisible text).
+with open("backend/web/static/style.css", "rb") as _css:
+    templates.env.globals["CSS_VERSION"] = \
+        hashlib.sha256(_css.read()).hexdigest()[:10]
 
 PER_PAGE = 24
 POPULAR_PER_CATEGORY = 16   # homepage "popular searches" links per category

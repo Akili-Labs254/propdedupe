@@ -124,3 +124,12 @@ def test_suburb_pages_link_to_the_checker(monkeypatch, path, href):
     segments._SLUG_CACHE.clear()
     assert r.status_code == 200
     assert f'href="{href}"' in r.text
+
+
+def test_stylesheet_url_changes_with_its_content(client):
+    """Returning visitors must not get new HTML with cached old CSS."""
+    import hashlib
+    import re
+    css = open("backend/web/static/style.css", "rb").read()
+    v = re.search(r'/static/style\.css\?v=(\w+)"', client.get("/rent-checker").text)
+    assert v and v.group(1) == hashlib.sha256(css).hexdigest()[:10]
