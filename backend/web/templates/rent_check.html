@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{# The answer, or the question. One template: after an answer the form
+   stays underneath, filled in, because people compare several places. #}
+{% set place = (beds ~ " bedroom in " ~ area_name) if beds and area_name else "" %}
+{% block title %}{% if answered %}Is {{ rent | price }} normal for a {{ place }}?{% else %}Is this rent normal? Nairobi rent checker{% endif %} | Fikia{% endblock %}
+{% block description %}Been quoted a rent in Nairobi? Pick the area and bedrooms, type the rent, and see how it compares with what similar places are advertised for.{% endblock %}
+
+{% block og %}
+<meta property="og:title" content="Is this rent normal? Nairobi rent checker">
+<meta property="og:description" content="Type the rent you were quoted and see how it compares with similar places in the same area.">
+<meta property="og:image" content="{{ BASE_URL }}/static/og-card.png">
+{% endblock %}
+
+{% block head %}
+<link rel="canonical" href="{{ BASE_URL }}/rent-checker{% if answered or error %}/result{% endif %}">
+{% if answered or error %}<meta name="robots" content="noindex,follow">{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="find">
+  {% if answered %}
+  {% if result %}
+  {% set v = result.verdict %}
+  <div class="verdict verdict-{{ v }}">
+    <h1>
+      {%- if v == "very_low" %}{{ rent | price }} is much lower than usual
+      {%- elif v == "low" %}{{ rent | price }} is on the low side
+      {%- elif v == "normal" %}{{ rent | price }} is a normal rent
+      {%- elif v == "high" %}{{ rent | price }} is on the high side
+      {%- else %}{{ rent | price }} is well above usual
+      {%- endif %}</h1>
+    <p>That's for a {{ place }}. Half of the {{ "{:,}".format(result.count) }} we have are
+    advertised between <strong>{{ result.low | price }}</strong> and
+    <strong>{{ result.high | price }}</strong> a month.</p>
+    {% if v in ("high", "very_high") and result.cheaper_pct %}
+    <p>About {{ result.cheaper_pct }}% of them ask for less than this. If it isn't
+    furnished or newly built, ask what the extra is for, or ask for a lower price.</p>
+    {% elif v == "low" and result.dearer_pct %}
+    <p>About {{ result.dearer_pct }}% of them ask for more than this. Ask whether service
+    charge and water are on top.</p>
+    {% elif v == "very_low" %}
+    <p class="warn">It could be a good deal, but check carefully. See the place in
+    person before you pay anything, including a "viewing fee" or a deposit to hold it.</p>
+    {% endif %}
+  </div>
+  {% set wa = "I checked a rent of " ~ (rent | price) ~ " for a " ~ place ~ " on Fikia. Check yours: " ~ BASE_URL ~ "/rent-checker?ref=wa-share" %}
+  <p class="fair-link"><a href="/apartments-for-rent/{{ area | suburb_slug }}/{{ beds }}-bedroom">See all {{ beds }} bedrooms in {{ area_name }} →</a></p>
+  <p class="fair-link"><a href="https://wa.me/?text={{ wa | urlencode }}" rel="nofollow noopener" target="_blank">Share the checker on WhatsApp →</a></p>
+
+  {% set over = v in ("high", "very_high") %}
+  {% set cta_link = find_link(area, beds, result.median if over or v == "very_low" else rent, "rent-checker") %}
+  {% set cta_head = "Want us to find you one at a normal price?" if over else "Still looking?" %}
+  {% set cta_body = "We call the agents and WhatsApp you " ~ beds ~ "-bed " ~ area_name ~ " places that are really available, within 48 hours." %}
+  {% set cta_button = "Find me a place →" %}
+  {% include "_shortlist_cta.html" %}
+  {% else %}
+  <div class="verdict">
+    <h1>We can't say for this one</h1>
+    <p>We don't have enough adverts for a {{ place }} to give you a fair answer.
+    Try a nearby area or a different number of bedrooms.</p>
+  </div>
+  {% endif %}
+  <h2>Check another place</h2>
+  {% else %}
+  <h1>Is this rent normal?</h1>
+  <p class="intro">Type the rent you were quoted and we'll compare it with
+  similar places advertised in the same area. It works for any place,
+  wherever you found it.</p>
+  {% endif %}
+
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+
+  <form class="check-form" method="get" action="/rent-checker/result">
+    <label class="field">Area
+      <select name="area" required>
+        <option value="">Choose an area</option>
+        {% if area and area not in areas %}<option value="{{ area }}" selected>{{ area_name }}</option>{% endif %}
+        {% for a in areas %}<option value="{{ a }}"{% if a == area %} selected{% endif %}>{{ display_name(a) }}</option>{% endfor %}
+      </select></label>
+    <fieldset>
+      <legend>Bedrooms</legend>
+      <div class="pills">
+        {% for b in BEDS %}<label class="pill"><input type="radio" name="beds" value="{{ b }}" required{% if b == beds %} checked{% endif %}> {{ b }}</label>{% endfor %}
+      </div>
+    </fieldset>
+    <label class="field">Monthly rent (KSh)
+      <input type="text" name="rent" required inputmode="text" maxlength="16" autocomplete="off"
+             placeholder="e.g. 65,000 or 65k" value="{{ '' if answered else rent_raw }}"></label>
+    <button type="submit" class="btn-primary">Check this rent</button>
+  </form>
+
+  <p class="muted">We compare with rents on the big listing sites. That's what
+  adverts ask for, not what people ended up paying. Furnished and serviced
+  places cost more and we can't always tell them apart, and buildings that
+  never advertise online are often cheaper.</p>
+</section>
+{% endblock %}

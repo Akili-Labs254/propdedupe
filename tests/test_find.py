@@ -258,8 +258,9 @@ SUBURBS = [[{"suburb": "kilimani", "property_count": 900},
 
 def test_find_link_builds_prefilled_url():
     assert (find.find_link("langata", 2, 45000, "property")
-            == "/find?areas=langata&beds=2&budget=40-70&via=property")
-    assert find.find_link("karen", 6, 250000) == "/find?areas=karen&beds=4&budget=120%2B"
+            == "/find/results?quick=1&areas=langata&beds=2&budget=40-70&via=property")
+    assert (find.find_link("karen", 6, 250000)
+            == "/find/results?quick=1&areas=karen&beds=4&budget=120%2B")
     assert find.find_link() == "/find"
     assert find.find_link(None, None, None, "Bad Ref!") == "/find"
 
@@ -372,7 +373,7 @@ def _property(client, monkeypatch, category="rent", last_seen=None, status="acti
 def test_rent_property_offers_prefilled_shortlist(client, monkeypatch):
     body = _property(client, monkeypatch)
     assert "Want more like this?" in body
-    assert 'href="/find?areas=langata&amp;beds=2&amp;budget=40-70&amp;via=property"' in body
+    assert 'href="/find/results?quick=1&amp;areas=langata&amp;beds=2&amp;budget=40-70&amp;via=property"' in body
     assert "stale-banner" not in body
 
 
@@ -388,7 +389,7 @@ def test_sale_property_has_no_rental_funnel(client, monkeypatch):
     body = _property(client, monkeypatch, category="sale",
                      last_seen="2026-09-02T10:00:00+00:00")
     assert 'class="stale-banner"' in body        # honesty applies to sales too
-    assert "/find?areas" not in body
+    assert "/find/results" not in body
     assert 'class="shortlist-cta"' not in body
 
 
@@ -484,3 +485,33 @@ def test_form_error_is_shown_above_the_listings(client, monkeypatch):
                              "listings": [[{"property_id": 1}]]}))
     body = client.post("/find/request", data=dict(VALID, phone="12")).text
     assert body.index("form-error") < body.index("Checked flat")
+
+
+# ── budget buttons and the prefilled short form ────────────────────────
+
+def test_budget_links_skip_budgets_nobody_rents_at():
+    labels = [l for l, _ in find.budget_links("kilimani", 1, "segment", 45000, 140000)]
+    assert labels == ["40k – 70k", "70k – 120k", "120k and up"]
+    links = dict(find.budget_links("south b", None, "segment"))
+    assert len(links) == len(find.BUDGETS)
+    assert links["Under 20k"] == "/find/results?quick=1&areas=south+b&budget=u20&via=segment"
+
+
+def test_quick_link_opens_the_short_form_already_filled_in(client, monkeypatch):
+    use(monkeypatch, FakeDB({"properties": [[prop(1, "Checked flat")]],
+                             "listings": [[{"property_id": 1}]]}))
+    body = client.get("/find/results?quick=1&areas=south+b&beds=2&budget=40-70&via=segment").text
+    assert body.index('id="shortlist"') < body.index("Checked flat")
+    assert 'name="beds" value="2" required checked' in body
+    assert 'name="budget" value="40-70" required checked' in body
+    assert 'name="via" value="segment"' in body
+    assert "fikia_ref" in body.split('id="shortlist"')[1]   # channel carried in
+
+
+def test_short_form_without_an_area_asks_for_one(client, monkeypatch):
+    db = use(monkeypatch, FakeDB())
+    assert 'name="area_other" required' in client.get("/find/results").text
+    assert 'name="area_other"' not in client.get("/find/results?areas=langata").text
+    client.post("/find/request", data={"phone": "0712345678", "consent": "yes", "ask": "1",
+                "beds": "1", "budget": "20-40", "area_other": "Ruaka"}, follow_redirects=False)
+    assert db.inserted[0][1]["other_area"] == "Ruaka"

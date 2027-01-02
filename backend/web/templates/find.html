@@ -98,16 +98,5 @@
     sync();
   })();
 </script>
-<script>
-  // Channel attribution: base.html stashed the landing ?ref= for this
-  // visit; carry it into the form if the link here didn't have one.
-  (function () {
-    var el = document.querySelector("[data-fill-ref]");
-    if (!el || el.value) return;
-    try {
-      var r = (sessionStorage.getItem("fikia_ref") || "").toLowerCase();
-      if (/^[a-z0-9][a-z0-9_-]{0,39}$/.test(r)) el.value = r;
-    } catch (err) {}
-  })();
-</script>
+{% include "_fill_ref.html" %}
 {% endblock %}

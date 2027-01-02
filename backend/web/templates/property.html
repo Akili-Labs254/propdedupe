@@ -42,6 +42,8 @@
 
   <h1>{{ p | display_title }}</h1>
   <p class="price-large">{{ p | price_range }}</p>
+  {% set fair = check_link(p.suburb, p.bedrooms, p.price) if p.category == "rent" and p.price %}
+  {% if fair %}<p class="fair-link"><a rel="nofollow" href="{{ fair }}">Is this a normal rent for {{ p.suburb | title }}? →</a></p>{% endif %}
   {% if stale %}
   <p class="stale-banner">
     {% if last_seen %}Last seen on the listing sites on {{ last_seen }}.{% else %}This advert hasn't been seen on the listing sites recently.{% endif %}
@@ -87,7 +89,7 @@
   {% if p.category == "rent" and not stale %}
   {% set cta_link = find_link(p.suburb, p.bedrooms, p.price, "property") %}
   {% set cta_head = "Want more like this?" %}
-  {% set cta_body = "Tell us your budget and must-haves. We call the agents and WhatsApp you similar places that are really available, within 48 hours." %}
+  {% set cta_body = "We call the agents and WhatsApp you similar places that are really available, within 48 hours." %}
   {% set cta_button = "Find me similar places →" %}
   {% include "_shortlist_cta.html" %}
   {% endif %}

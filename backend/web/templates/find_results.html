@@ -36,6 +36,10 @@
       {% for a in c.areas %}<input type="hidden" name="areas" value="{{ a }}">{% endfor %}
       {% if ask %}
       <input type="hidden" name="ask" value="1">
+      {% if not c.areas and not c.other %}
+      <label>Which area?
+        <input type="text" name="area_other" required maxlength="60" placeholder="e.g. Kilimani or South B" autocomplete="off"></label>
+      {% endif %}
       <fieldset>
         <legend>Bedrooms</legend>
         <div class="pills">
@@ -110,6 +114,17 @@
 
   {% if ask or error %}{{ offer }}{% endif %}
 
+  {% if ask %}
+  <section class="steps">
+    <h2>What happens next</h2>
+    <ol>
+      <li><strong>We call the agents.</strong> We ask if each place is still free and what it really costs.</li>
+      <li><strong>We drop the ones that are gone.</strong></li>
+      <li><strong>You get a WhatsApp message</strong> with what's left, within 48 hours. You pick which to view.</li>
+    </ol>
+  </section>
+  {% endif %}
+
   {% if matches %}
   {% if ask %}<h2>Recent listings in {{ place }}</h2>{% endif %}
   <p class="muted">Listings from across the sites, duplicates merged, each one
@@ -135,4 +150,5 @@
 
   {% if not (ask or error) %}{{ offer }}{% endif %}
 </section>
+{% include "_fill_ref.html" %}
 {% endblock %}

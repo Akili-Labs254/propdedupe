@@ -1,12 +1,25 @@
 {# Shortlist call-to-action. Include with, optionally set beforehand:
-     cta_link  prefilled /find URL (find_link(...)); default /find
+     cta_link    prefilled link (find_link(...)); default /find
+     cta_budgets [(label, link), ...] from budget_links(...): shown as
+                 buttons instead of cta_link, so the first tap already
+                 answers a question
      cta_head  bold opener;  cta_body  one line of pitch;  cta_button  link text
    Copy leads with the pain (adverts that are already gone) and the
    outcome, not our jargon: "checked shortlist" meant nothing to anyone
-   who hadn't read the /find page.
+   who hadn't read the /find page. Buttons, not a text link: in the first
+   two weeks 204 visits produced 2 to /find.
+   nofollow: the targets are noindexed and there is one per budget per page.
    Rentals only: /find is a rental funnel, so never include on sale pages. #}
 <aside class="shortlist-cta">
   <strong>{{ cta_head | default("Tired of calling about places that are already gone?") }}</strong>
-  {{ cta_body | default("Tell us your budget and must-haves. We call the agents and WhatsApp you only places that are really available, within 48 hours.") }}
-  <a href="{{ cta_link | default('/find') }}">{{ cta_button | default("Find me a place →") }}</a> <span class="muted">Free during the beta.</span>
+  <p>{{ cta_body | default("Tell us your budget and must-haves. We call the agents and WhatsApp you only places that are really available, within 48 hours.") }}</p>
+  {% if cta_budgets %}
+  <p class="cta-ask">What's your monthly budget?</p>
+  <div class="pills">
+    {% for label, link in cta_budgets %}<a class="pill" rel="nofollow" href="{{ link }}">{{ label }}</a>{% endfor %}
+  </div>
+  {% else %}
+  <a class="btn-primary" rel="nofollow" href="{{ cta_link | default('/find') }}">{{ cta_button | default("Find me a place →") }}</a>
+  {% endif %}
+  <span class="muted">Free for our first users.</span>
 </aside>

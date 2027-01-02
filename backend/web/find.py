@@ -131,11 +131,11 @@ def beds_for(bedrooms) -> Optional[str]:
 
 def find_link(suburb: Optional[str] = None, bedrooms=None, price=None,
               via: Optional[str] = None) -> str:
-    """A /find URL with the form already filled in from what the visitor
-    was looking at: '/find?areas=langata&beds=2&budget=40-70&via=property'.
-    One less step between interest and a request."""
+    """A link to the short form, filled in from what the visitor was
+    looking at: '/find/results?quick=1&areas=langata&beds=2&via=property'.
+    With no area to go on, the full questions at /find."""
     from urllib.parse import urlencode
-    params = []
+    params = [("quick", "1")] if suburb else []
     if suburb:
         params.append(("areas", suburb))
     b = beds_for(bedrooms)
@@ -147,10 +147,27 @@ def find_link(suburb: Optional[str] = None, bedrooms=None, price=None,
     v = clean_ref(via)
     if v:
         params.append(("via", v))
-    return "/find" + ("?" + urlencode(params) if params else "")
+    return (("/find/results" if suburb else "/find")
+            + ("?" + urlencode(params) if params else ""))
+
+
+def budget_links(suburb: str, bedrooms=None, via: Optional[str] = None,
+                 low=None, high=None) -> List[tuple]:
+    """[(label, short-form link)] per budget, for buttons on a suburb page.
+    `low`/`high` (the suburb's usual price range) drop budgets nobody could
+    rent on there: no "Under 20k" button in Kilimani."""
+    out = []
+    for key, (label, lo, hi) in BUDGETS.items():
+        if low and hi is not None and hi <= float(low):
+            continue
+        if high and lo is not None and lo >= float(high):
+            continue
+        out.append((label, find_link(suburb, bedrooms, lo or 1, via)))
+    return out
 
 
 templates.env.globals["find_link"] = find_link
+templates.env.globals["budget_links"] = budget_links
 
 CARD_FIELDS = ("id, title, slug, price, price_min, price_max, location, "
                "bedrooms, bathrooms, beds_min, beds_max, baths_min, baths_max, "
@@ -298,6 +315,7 @@ def find_results(request: Request,
                  must: List[str] = Query([]),
                  when: Optional[str] = Query(None),
                  area_other: Optional[str] = Query(None),
+                 quick: Optional[str] = Query(None),  # short form, prefilled
                  ref: Optional[str] = Query(None),
                  via: Optional[str] = Query(None)):
     db = get_client()
@@ -310,7 +328,7 @@ def find_results(request: Request,
     return templates.TemplateResponse(
         request, "find_results.html",
         _results_context(c, matches, tags=_tags(ref, via),
-                         ask=not c["budget"],
+                         ask=bool(quick) or not c["budget"],
                          beds_picked=beds if beds in BEDS else None))
 
 

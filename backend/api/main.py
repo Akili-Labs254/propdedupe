@@ -39,6 +39,7 @@ from backend.web.admin import router as admin_router
 from backend.web.vanity import router as vanity_router
 from backend.web.find import router as find_router
 from backend.web.reports import router as reports_router
+from backend.web.rent_check import router as rent_check_router
 
 # Consumer HTML pages (/, /property/{slug}): server-rendered for SEO
 app.include_router(web_router)
@@ -46,6 +47,7 @@ app.include_router(segments_router)
 app.include_router(admin_router)
 app.include_router(find_router)    # /find: before vanity, which owns "/{code}"
 app.include_router(reports_router)
+app.include_router(rent_check_router)
 # MUST BE LAST: vanity owns "/{code}" and would shadow any single-segment
 # route registered after it (/houses-for-sale, /robots.txt, /sitemap.xml).
 app.include_router(vanity_router)
